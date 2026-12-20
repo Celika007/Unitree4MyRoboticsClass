@@ -161,3 +161,14 @@ class Simulation:
 
     def __exit__(self,*exc):
         self.close()
+
+
+class SlidingTarget(Simulation):
+    """An exogenous 36 mm table motion for a non-contact tracking test only."""
+    def step(self,q):
+        super().step(q)
+        obj = self.objects[0]
+        center = np.array(obj["center_m"])
+        u = np.clip((self.data.time-.15)/1.3,0.,1.)
+        center[1] += .036*(3*u*u-2*u*u*u)
+        self.set_fixture(obj["id"],transform(center,Rotation.from_euler("z",obj["yaw_deg"],degrees=True)))

@@ -13,7 +13,7 @@ from .events import gesture_fixture
 from .experiment import Trial
 from .language import Decision, listing, local_model
 from .registration import Registry, Request, catalog
-from .simulator import LOGS, TABLE, Simulation
+from .simulator import LOGS, TABLE, Simulation, SlidingTarget
 
 
 DEMOS = {"cube":Decision("hold","I1",cycles=2),"box":Decision("present","I2"),
@@ -30,6 +30,7 @@ def parse_args(argv=None):
     p.add_argument("--model",choices=("2b","4b"),default="4b")
     p.add_argument("--gesture-sample",action="store_true",help="用独立静态手势样本和模拟时序测试条件")
     p.add_argument("--vision-only",action="store_true",help="关闭仿真双指接触输入")
+    p.add_argument("--moving",action="store_true",help="让黄色方块横向滑动，只做非接触跟踪")
     p.add_argument("--viewer",action="store_true",help="使用原生 MuJoCo Viewer 回放")
     p.add_argument("--render",action="store_true",help="输出过程视频和末帧")
     p.add_argument("--output",type=Path,help="结果文件前缀，默认按时间命名")
@@ -46,7 +47,8 @@ def execute(args, model, text, *, interactive):
     path = path.with_suffix("")
     path.parent.mkdir(exist_ok=True,parents=True)
     first = len(model.calls) if model else 0
-    with Simulation() as sim:
+    scene = SlidingTarget if args.moving else Simulation
+    with scene() as sim:
         registry = Registry(sim.camera,catalog(sim.objects),support_z=TABLE,model=model)
         rgb = sim.image()
         registry.register(rgb,0.,resting=True)
@@ -68,6 +70,8 @@ def execute(args, model, text, *, interactive):
                 request = registry.request(text,rgb,answer=reply)
                 dialogue.append(asdict(request))
         d = request.decision
+        if args.moving and d.executable and d.task!="above":
+            raise ValueError("移动目标场景只验证非接触上方对准")
         print(json.dumps(asdict(d),ensure_ascii=False))
         event = None
         if d.trigger=="victory" and args.gesture_sample:
@@ -80,7 +84,8 @@ def execute(args, model, text, *, interactive):
                       fixture=sim.objects,identities=[asdict(x) for x in registry.identities],
                       dialogue=dialogue,registration_failures=registry.failures,
                       calls=model.calls[first:] if model else [],
-                      gesture_samples=event.rows if event else [])
+                      gesture_samples=event.rows if event else [],
+                      moving_fixture=args.moving)
         save(path.with_suffix(".json"),report)
         if status=="completed":
             print(f"完成 {len(trial.rows)} 次滚动求解，末端距目标 {report['final_tcp_error_mm']:.2f} mm")

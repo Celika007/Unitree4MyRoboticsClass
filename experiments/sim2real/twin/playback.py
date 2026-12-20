@@ -107,16 +107,29 @@ def render(path):
             else:
                 loop = f"MPC {frequency:g} Hz · {steps} 步预测"
             moving_note = "     ·     移动目标" if report.get("moving_fixture") else ""
+            model_name = report.get("model")
+            chosen = decision.get("controller", "auto")
+            chosen = f"自动→{controller}" if chosen == "auto" else chosen.upper()
+            chosen_params = decision.get("params") or {}
+            if chosen_params:
+                params_text = "  ".join(f"{k}={v}" for k, v in sorted(chosen_params.items()))
+            else:
+                params_text = f"默认配置 {steps} 步 / {frequency:g} Hz"
             for i,(stamp,pose,phase) in enumerate(zip(t,q,phases)):
                 d.qpos[:] = pose
                 mj.mj_forward(m,d)
                 frame = Image.new("RGB",(1440,864),background)
                 draw = ImageDraw.Draw(frame)
-                source = (report.get("model") or "控制器对照").upper()
-                label(32,35,f"Z1    /    MUJOCO     +     {source}     /     显式数字孪生",22,accent)
-                label(32,84,report["request"]["text"][:34],30)
+                source = (f"QWEN3-VL {model_name.upper()}" if model_name else "控制器对照")
+                label(32,35,f"Z1    /    MUJOCO     +     {source}     /     显式数字孪生",21,accent)
+                title = report["request"]["text"]
+                label(32,82,title[:56],28 if len(title)<=36 else 21)
                 label(1404,35,f"离线仿真     ·     视觉 10 Hz     /     {loop}{moving_note}",19,muted,"rm")
-                label(1404,84,f"{stamp:.2f}   /   {t[-1]:.2f} s",26,anchor="rm")
+                label(1404,84,f"{stamp:.2f}   /   {t[-1]:.2f} s",25,anchor="rm")
+                if model_name:
+                    label(32,110,f"Qwen 自主解析 → {chosen}    {params_text}",16,accent)
+                else:
+                    label(32,110,"控制器对照 · 语义目标预置",16,muted)
                 view = Image.fromarray(sim.image(camera=cam)).resize((704,528),Image.Resampling.LANCZOS)
                 frame.paste(view,(32,126))
                 sensor = Image.fromarray(sim.image())
