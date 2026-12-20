@@ -62,7 +62,7 @@
 - `twin/params.py` 白名单限制参数：MPC 窗口 6–24 步、控制频率 10–40 Hz，且预测时域至少 0.5 秒；只给频率时按约 0.6 秒自动放大窗口。MPPI 窗口 4–20 步、采样 32–256、温度 0.1–5.0。
 - `twin/mpc.py`（OSQP 关节速度 MPC）与 `twin/mppi.py`（7 通道关节速度采样 MPPI）共用 `Goal`/`World`/`Trial` 接口；`Trial` 按 `Decision.controller` 实例化控制器，并把 `controller` 和 `controller_config` 写入报告。
 - MPPI 在目标附近按位姿误差自动缩小采样方差，第一步仍须通过关节限位、速率、奇异性和规划场景接触检查。参数只进入离线孪生仿真，未接入 `qwen_real.sh` 实机下发。
-- 语言回归新增 7 条控制器/参数句（4B 合计 22 条全部符合）；`./qwen_twin.sh --evaluate routing` 对 MPC/MPPI、参数变体及移动目标跟踪做离线闭环对照。
+- 语言回归新增 7 条控制器/参数句（4B 合计 22 条全部符合）；`./qwen_twin.sh --evaluate routing` 对 MPC/MPPI、参数变体及移动目标跟踪做离线闭环对照。加 `--render` 会在 `logs/explicit/control/` 生成带控制器/窗口/采样标注的 `routing_*.mp4` 与末帧 PNG；手势条件任务可用 `./qwen_twin.sh --question '如果我出剪刀手就把快递盒递给我' --gesture-sample --model 4b --render` 录制。手势由 `scene_watch.py` 的静态手势分类触发（剪刀手、握拳、张开手掌等），不是连续跟随人手。
 - 此前的末端跟踪基线 [`experiments/z1_tracking.py`](../../z1_tracking.py) 已有任务空间 `mppi_50hz`（50 Hz、128×10 速度采样，积分运动学评分）；真值观测记录在 `experiments/tracking.csv`，相机观测在 `tracking_camera.csv`。它对静态目标 RMSE 更低，但关节加速度和移动目标跟踪不如 50 Hz 预测反馈。当前孪生的 `twin/mppi.py` 是同一思想在 7 通道关节速度、显式 `World` 碰撞/限位和 `Goal` 接口上的实现，并把移动目标用例纳入 `routing` 对照。
 
 观察前断开 OpenMV IDE 和其他相机程序，保留正在运行的厂家控制器。OpenMV 通过 USB 调试串口取图，默认 `/dev/ttyACM0`。程序先读现有帧，若没有输出可在 RAM 启动 VGA 脚本。`--restart-camera` 会主动替换当前 RAM 脚本，不刷固件。只有一个程序能占用本机 UDP 8072。关闭原来的对话或 viewer 后再启动，若仅想看相机可用 `--camera-only`。无匹配反馈时隐藏机械臂。画面中 J7 为编码器有符号角。

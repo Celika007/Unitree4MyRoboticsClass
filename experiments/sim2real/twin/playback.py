@@ -94,18 +94,28 @@ def render(path):
             m,d = sim.model,sim.data
             adr = m.jnt_qposadr[m.joint(report["id"]+"_pose").id]
             xyz = (q[:,adr:adr+3]-q[0,adr:adr+3])*1000
-            axis = "xyz".index(report["axis"] or "z")
+            axis = ("xyz".index(report["axis"]) if report["axis"]
+                    else int(np.argmax(np.ptp(xyz,axis=0))))
             values = xyz[:,axis]
             times = np.array([s["stamp"] for s in states])
+            controller = str(report.get("controller","mpc")).upper()
+            config = report.get("controller_config") or {}
+            frequency = config.get("control_hz",1/report["dt"])
+            steps = config.get("horizon",report.get("horizon",0))
+            if controller == "MPPI":
+                loop = f"MPPI {frequency:g} Hz · {config.get('samples',64)} 采样 × {steps} 步"
+            else:
+                loop = f"MPC {frequency:g} Hz · {steps} 步预测"
+            moving_note = "     ·     移动目标" if report.get("moving_fixture") else ""
             for i,(stamp,pose,phase) in enumerate(zip(t,q,phases)):
                 d.qpos[:] = pose
                 mj.mj_forward(m,d)
                 frame = Image.new("RGB",(1440,864),background)
                 draw = ImageDraw.Draw(frame)
-                source = (report.get("model") or "DEMO").upper()
+                source = (report.get("model") or "控制器对照").upper()
                 label(32,35,f"Z1    /    MUJOCO     +     {source}     /     显式数字孪生",22,accent)
                 label(32,84,report["request"]["text"][:34],30)
-                label(1404,35,"离线仿真     ·     视觉 10 Hz     /     MPC 20 Hz",19,muted,"rm")
+                label(1404,35,f"离线仿真     ·     视觉 10 Hz     /     {loop}{moving_note}",19,muted,"rm")
                 label(1404,84,f"{stamp:.2f}   /   {t[-1]:.2f} s",26,anchor="rm")
                 view = Image.fromarray(sim.image(camera=cam)).resize((704,528),Image.Resampling.LANCZOS)
                 frame.paste(view,(32,126))

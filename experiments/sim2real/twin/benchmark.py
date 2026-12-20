@@ -46,7 +46,7 @@ def collision_witness(sim, samples, ids):
 
 
 def run_one(name, decision, *, model=None, objects=None, obstacles=(), moving=False, tactile=True,
-            blackout=None, samples=None, record=True, width=640):
+            blackout=None, samples=None, record=True, width=640, title=None):
     if moving and decision.task!="above":
         raise ValueError("移动测试只验证非接触悬停")
     cls = SlidingTarget if moving else Simulation
@@ -60,7 +60,7 @@ def run_one(name, decision, *, model=None, objects=None, obstacles=(), moving=Fa
             return dict(name=name,fixture=sim.objects,status="registration",failures=reg.failures,
                         physical_success=False)
         trial = Trial(sim,reg,tactile=tactile,obstacles=obstacles,blackout=blackout)
-        req = Request(decision,reg.keys,"预置语义目标 · "+name)
+        req = Request(decision,reg.keys,title or ("预置语义目标 · "+name))
         status = trial.run(req)
         if blackout and status in ("low_visibility","pose_timeout","ask","lost"):
             trial.observe_after_stop(2.2,resting=decision.task=="above")
@@ -115,29 +115,44 @@ def controls():
               r.get("stop"),flush=True)
 
 
-def routing_demo():
+def routing_demo(render=False):
     """Compare language-selectable controllers and parameter presets offline."""
     cases = [
-        ("mpc_default", HOVER, {}),
-        ("mpc_h16_hz20", Decision("above","I1",controller="mpc",params={"horizon":16}), {}),
-        ("mpc_auto_hz30", Decision("above","I1",controller="mpc",params={"control_hz":30}), {}),
-        ("mppi_default", Decision("above","I1",controller="mppi"), {}),
+        ("mpc_default", HOVER, {}, "慢而精地对准黄色方块上方 · MPC"),
+        ("mpc_h16_hz20", Decision("above","I1",controller="mpc",params={"horizon":16}), {},
+         "MPC 预测窗口 16 步 · 对准黄色方块上方"),
+        ("mpc_auto_hz30", Decision("above","I1",controller="mpc",params={"control_hz":30}), {},
+         "MPC 控制频率 30 Hz · 对准黄色方块上方"),
+        ("mppi_default", Decision("above","I1",controller="mppi"), {},
+         "快而不精地对准黄色方块上方 · MPPI"),
         ("mppi_h16_hz30_s128", Decision("above","I1",controller="mppi",
-                                        params={"horizon":16,"control_hz":30,"samples":128}), {}),
-        ("moving_mpc", HOVER, dict(moving=True)),
-        ("moving_mppi", Decision("above","I1",controller="mppi"), dict(moving=True)),
-        ("mpc_hold", HOLD, {}),
-        ("mppi_hold", Decision("hold","I1",controller="mppi"), {}),
+                                        params={"horizon":16,"control_hz":30,"samples":128}), {},
+         "MPPI 16 步 × 128 采样 / 30 Hz"),
+        ("moving_mpc", HOVER, dict(moving=True), "动态追踪移动黄色方块 · MPC"),
+        ("moving_mppi", Decision("above","I1",controller="mppi"), dict(moving=True),
+         "快而不精地动态追踪移动黄色方块 · MPPI"),
+        ("mpc_hold", HOLD, {}, "把黄色小方块拿起来 · 静态抓取 MPC"),
+        ("mppi_hold", Decision("hold","I1",controller="mppi"), {},
+         "把黄色小方块拿起来 · MPPI"),
+        ("mpc_shake", Decision("hold","I1",cycles=2), {},
+         "把黄色小方块拿起来晃两下 · MPC"),
+        ("mpc_restore", Decision("restore","I1"), {},
+         "把黄色小方块拿起来再放回原处 · MPC"),
     ]
     rows = []
-    for name, decision, options in cases:
+    for name, decision, options, title in cases:
         start = perf_counter()
-        result = run_one("routing_"+name, decision, record=False, **options)
+        result = run_one("routing_"+name, decision, record=render, title=title, **options)
         result.update(name=name, wall_s=round(perf_counter()-start,3))
         rows.append(result)
         print(name, result["status"], result.get("physical_success"),
               result.get("controller"), result.get("controller_config"),
               result.get("steps"), result.get("wall_s"), flush=True)
+        if render and result.get("status") == "completed":
+            from .playback import render as render_video
+            path = LOGS/"control"/("routing_"+name)
+            render_video(path)
+            print("视频", path.with_suffix(".mp4"), flush=True)
         save(LOGS/"routing.json", rows)
     return rows
 
@@ -186,7 +201,7 @@ def main():
     if args.suite=="control":
         return controls()
     if args.suite=="routing":
-        return routing_demo()
+        return routing_demo(render=args.render)
     if args.suite=="robustness":
         return robustness(count=args.count,width=args.width,seed=args.seed)
     with local_model(args.model) as model:
