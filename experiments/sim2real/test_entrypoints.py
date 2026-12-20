@@ -63,6 +63,20 @@ class TestChatEntrypoints(unittest.TestCase):
             with redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
                 parse_args(flags+["--hover-only"])
 
+    def test_follow_yellow_is_scoped_to_manual_real_camera(self):
+        args = self.launch("qwen_real.sh", "--model", "4b", "--follow-yellow", "--record")
+        self.assertTrue(args.real and args.manual and args.parcel and args.follow_yellow)
+        self.assertEqual((args.model, args.controller), ("4b", "servo"))
+        self.assertAlmostEqual(args.follow_rate, 20.)
+        args = self.launch("qwen_real.sh", "--model", "4b", "--follow-yellow",
+                           "--follow-rate", "28")
+        self.assertAlmostEqual(args.follow_rate, 28.)
+        for flags in (["--sim"], ["--real", "--manual"], ["--real", "--parcel"],
+                      ["--real", "--manual", "--parcel", "--hover-only"],
+                      ["--real", "--manual", "--parcel", "--follow-rate", "50"]):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                parse_args(["robot_chat.py", *flags, "--follow-yellow"])
+
     def test_servo_goal_does_not_request_model_features(self):
         from task_policy import TaskPolicy
         policy = TaskPolicy.__new__(TaskPolicy)

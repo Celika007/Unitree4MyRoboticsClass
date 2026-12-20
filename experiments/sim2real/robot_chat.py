@@ -126,11 +126,14 @@ def serve_model(requests, responses, group, diagnostics, model_size="2b"):
 
 
 class ChatWindow:
-    def __init__(self, commands, real, automatic, diagnostics=False, *, manual_only=False, hover_only=False):
+    def __init__(self, commands, real, automatic, diagnostics=False, *, manual_only=False,
+                 hover_only=False, follow_yellow=False):
         self.root = tk.Tk()
         self.root.title("Qwen · Z1 机械臂对话" + ("（实机）" if real else "（模拟反馈）"))
         if hover_only:
             self.root.title("Qwen · Z1 实机（路径 MPC · 仅空载高位对准）")
+        if follow_yellow:
+            self.root.title("Qwen · Z1 实机（连续跟随黄色方块）")
         self.root.geometry("690x830+20+40")
         self.root.protocol("WM_DELETE_WINDOW", lambda: commands.put("/quit"))
         self.status = tk.StringVar(value="正在连接设备、加载 Qwen…")
@@ -169,10 +172,15 @@ class ChatWindow:
         if hover_only:
             self.apply_button.configure(takefocus=False)
             self.apply_button.bind("<KeyPress>",lambda _event:"break")
+        self.follow_button = None
         if hover_only:
             self.hover_plan = tk.Button(row,text="生成高位路径",command=lambda:commands.put("高位对准黄色方块"))
             self.hover_plan.pack(side="left")
             tk.Label(row,text="仅对准 · 基座面上方 120 mm · 夹爪保持").pack(side="left")
+        elif follow_yellow:
+            self.follow_button = tk.Button(row,text="开始跟随黄块",command=lambda:commands.put("/follow"))
+            self.follow_button.pack(side="left")
+            tk.Label(row,text="连续高位跟随 · 点红色停止键保持").pack(side="left")
         elif manual_only:
             tk.Label(row, text="4B 实机 · 夹取路径通过后，点「执行」启动当前段").pack(side="left")
         else:
@@ -184,6 +192,7 @@ class ChatWindow:
         examples = ("例：第一关节正向转2度  ·  J1回到零度" if diagnostics else
                     "仿真例句  把黄色方块拿起来晃两下再放回去  ·  /live 返回相机画面" if not real else
                     "高位对准黄色方块  ·  黄色方块在哪  ·  /status" if hover_only else
+                    "开始跟随黄色方块  ·  黄色方块在哪  ·  /status" if follow_yellow else
                     "夹起黄色方块  ·  拿起黄色方块晃两下  ·  /status" if manual_only else
                     "看一下黄色方块在哪  ·  末端沿 Z 轴向上移动 5 毫米  ·  /status")
         tk.Label(self.root, text=examples + "\n"
@@ -191,6 +200,15 @@ class ChatWindow:
                  "黄色路径仅供预览，绿色路径按阶段执行。停止按钮依赖通信。",
                  justify="left", fg="#555").pack(padx=10, pady=5, anchor="w")
         self.entry.focus_set()
+
+    def update_follow(self, follower, enabled):
+        if self.follow_button is None:
+            return
+        if follower is not None and follower.active:
+            self.follow_button.configure(text="跟随中 · 停止请点停止键", state="disabled")
+        else:
+            self.follow_button.configure(text="开始跟随黄块",
+                                         state="normal" if enabled else "disabled")
 
     def update_actions(self, pick, pending, enabled):
         self.pick_token = pick.token if pick and pick.pending else None
@@ -332,6 +350,10 @@ def parse_args(argv=None):
     parser.add_argument("--manual", action="store_true", help="require Apply/Enter after preview")
     parser.add_argument("--hover-only",action="store_true",
                         help="physical 4B manual session restricted to one empty high alignment per click")
+    parser.add_argument("--follow-yellow",action="store_true",
+                        help="physical manual session: close-loop high hover following the yellow cube")
+    parser.add_argument("--follow-rate",type=float,default=20.,
+                        help="joint speed limit for yellow-cube following, deg/s (2-40, default 20)")
     parser.add_argument("--group", choices=("A2.0", "D"), default="A2.0")
     parser.add_argument("--model", choices=("2b", "4b"), default="2b",
                         help="Qwen3-VL size. Real 4b uses NF4, manual preview and Cartesian servo")
@@ -353,6 +375,12 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     if args.hover_only and not (args.real and args.manual and args.parcel and args.model=="4b"):
         parser.error("空载高位对准请使用 ./qwen_real.sh --model 4b --hover-only --record")
+    if args.follow_yellow and args.hover_only:
+        parser.error("--follow-yellow 与 --hover-only 不能同时使用")
+    if args.follow_yellow and not (args.real and args.manual and args.parcel):
+        parser.error("连续跟随黄色方块请使用 ./qwen_real.sh --model 4b --follow-yellow --record")
+    if args.follow_yellow and not 2. <= args.follow_rate <= 40.:
+        parser.error("--follow-rate 需在 2–40°/s 之间")
     if args.record and not args.real:
         parser.error("--record 仅录制实机窗口的 OpenMV 和编码器反馈")
     if args.self_test:
@@ -362,6 +390,8 @@ def parse_args(argv=None):
     if args.real and args.model == "4b":
         if not args.manual or args.group != "A2.0" or args.controller not in (None, "servo"):
             parser.error("4B 实机使用手动预览和末端伺服，请运行 ./qwen_real.sh --model 4b")
+        args.controller = "servo"
+    if args.follow_yellow and args.controller is None:
         args.controller = "servo"
     if args.controller is None:
         args.controller = "action-head" if args.real else "auto"
@@ -390,14 +420,15 @@ def run_chat(args):
     stamp = time.strftime("%Y%m%d-%H%M%S")
     log = (args.log_dir / f"chat-{stamp}.jsonl").open("a", encoding="utf-8", buffering=1)
     journal = (args.log_dir / f"chat-{stamp}.md").open("a", encoding="utf-8", buffering=1)
-    control_name = "path_mpc" if args.hover_only else args.controller
+    control_name = ("follow_cube" if args.follow_yellow else
+                    "path_mpc" if args.hover_only else args.controller)
     journal.write(f"# Z1 对话与执行记录 {stamp}\n\n模式：{'实机' if args.real else '模拟反馈'}；分组：{args.group}；下层：{control_name}。\n\n")
     def record(kind, **fields):
         log.write(json.dumps({"time": time.time(), "kind": kind, **fields}, ensure_ascii=False) + "\n")
         clock = time.strftime("%H:%M:%S")
         if kind == "message":
             journal.write(f"**{clock} {fields['role']}**：{fields['message']}\n\n")
-        elif kind.startswith("pick_") or kind in ("startup", "initial_feedback", "model_answer", "skill_preflight", "skill_started",
+        elif kind.startswith(("pick_", "follow_")) or kind in ("startup", "initial_feedback", "model_answer", "skill_preflight", "skill_started",
                       "watch_started", "watch_triggered", "watch_cancelled", "program_preflight",
                       "program_started", "program_finished", "model_rejected", "execution", "rejected", "closed"):
             journal.write(f"### {clock} {kind}\n\n```json\n{json.dumps(fields,ensure_ascii=False,indent=2)}\n```\n\n")
@@ -413,7 +444,8 @@ def run_chat(args):
                         "scene_watch.py", "task_program.py", "program_evidence.py", "board_physics.py", "program_playback.py",
                         "parcel_scene.py", "link.py", "viewer.py", "demo_video.py",
                         "scene.py", "lab_layout.py", "chat_control.py", "real_pick.py",
-                        "pick_path.py", "pick_evidence.py", "twin/mpc.py", "twin/path_mpc.py",
+                        "pick_path.py", "pick_evidence.py", "follow_cube.py",
+                        "twin/mpc.py", "twin/path_mpc.py",
                         "twin/cube_view.py", "twin/tabletop.py", "twin/tracking.py", "twin/fixture.py")},
            controller=control_name,
            real=args.real, lab_layout=args.lab_layout, model_size=args.model, hover_only=args.hover_only)
@@ -451,7 +483,7 @@ def run_chat(args):
                    if args.real else ParcelTracker(args.lab_layout))
     camera = threading.Thread(target=camera_loop,
                               args=(args.port, shared, lock, done, args.rotate180, tracker), daemon=True)
-    manual_only = args.real and args.model == "4b"
+    manual_only = args.real and args.model == "4b" and not args.follow_yellow
     pick = None
     if manual_only and args.parcel and args.manual and not args.joint_diagnostics:
         # Limit contention with path screening and the feedback thread. Long
@@ -463,10 +495,21 @@ def run_chat(args):
         else:
             from real_pick import RealPick,collision_notice,hover_frame,hover_start_text
         pick = RealPick(bridge.link,record,hover_only=args.hover_only)
+    follower = None
+    if args.follow_yellow:
+        import cv2
+        cv2.setNumThreads(1)
+        if __package__:
+            from .follow_cube import FollowCube
+        else:
+            from follow_cube import FollowCube
+        follower = FollowCube(bridge.link, record, rate_deg=args.follow_rate)
     ui = ChatWindow(commands, args.real, not args.manual, args.joint_diagnostics,
-                    manual_only=manual_only,hover_only=args.hover_only)
+                    manual_only=manual_only,hover_only=args.hover_only,
+                    follow_yellow=args.follow_yellow)
     video = None
     record_hover = args.hover_only and args.record
+    record_follow = args.follow_yellow and args.record
     finishing = []
     instruction, caption = "等待输入", ""
 
@@ -536,6 +579,8 @@ def run_chat(args):
         say("程序", "正在播放 MuJoCo 接触仿真。不会下发关节指令。按停止或输入 /live 可退出。")
 
     def current_activity():
+        if follower is not None and follower.state != "idle" and follower.message:
+            return follower.message
         if pick and pick.message:
             return pick.message
         return watch.description if watch and not player.pending else player.status() or motion.last_result
@@ -577,10 +622,15 @@ def run_chat(args):
             say("程序","Qwen 选择黄块，路径 MPC 用实测角度在线调整推进速度，Z1 跟随关节参考。")
             say("程序","点击「生成高位路径」或输入「高位对准黄色方块」。仅点击执行按钮才上力，保持开度，到位停住。")
         say("程序",collision_notice())
-    elif args.real and not args.joint_diagnostics:
-        say("程序", "可执行夹爪开度和基座系末端位移。视觉对准、抓取和晃动仅显示目标与可达性，不下发动作。")
-    elif not args.joint_diagnostics:
-        say("程序", f"{args.group} · Qwen 规划任务路径 → 下层技能选择与关节控制（末端 {args.controller}）→ 反馈确认。")
+    if follower:
+        say("程序","连续跟随：用固定孔阵+黄块六点 PnP 估计基座系位置，末端保持在基座面上方 120 mm 跟随黄色方块。")
+        say("程序","点「开始跟随黄块」或输入「开始跟随黄色方块」上力；点红色停止键、H/空格或 /hold 请求保持。夹爪开度保持不变。")
+        say("程序",collision_notice())
+    if not pick and not follower and not args.joint_diagnostics:
+        if args.real:
+            say("程序", "可执行夹爪开度和基座系末端位移。视觉对准、抓取和晃动仅显示目标与可达性，不下发动作。")
+        else:
+            say("程序", f"{args.group} · Qwen 规划任务路径 → 下层技能选择与关节控制（末端 {args.controller}）→ 反馈确认。")
     if args.record:
         say("程序", ("点击执行时" if args.hover_only else "首条输入")+
             "开始录制实拍和编码器读数。点击「结束录像」保存 MP4。")
@@ -621,6 +671,16 @@ def run_chat(args):
                 camera_age = now-camera_stamp
                 if camera_age > .5:
                     world = None
+                if follower is not None:
+                    was_active = follower.active
+                    try:
+                        follower.update(world, now)
+                    except (ValueError, RuntimeError, OSError, np.linalg.LinAlgError) as exc:
+                        follower.stop(str(exc), hold=True)
+                        say("程序", "跟随中止："+str(exc))
+                    else:
+                        if was_active and not follower.active:
+                            say("程序", follower.message)
                 payload = (world or {}).get("payload") if args.real else None
                 evidence_text = ""
                 if payload:
@@ -677,8 +737,29 @@ def run_chat(args):
                     if args.real and phrase == "/video":
                         toggle_video()
                         continue
+                    if follower is not None and isinstance(phrase, str) and phrase in (
+                            "/follow", "开始跟随黄色方块", "开始跟随黄块", "跟随黄色方块"):
+                        if follower.active:
+                            say("程序", "已经在跟随黄色方块。")
+                            continue
+                        if bridge.measured is None or camera_age > .5 or world is None:
+                            say("程序", "等待有效的七轴反馈和 OpenMV 黄色方块六点定位。")
+                            continue
+                        try:
+                            say("你", "开始跟随黄色方块")
+                            message = follower.start(bridge.measured, world, time.monotonic())
+                            if record_follow and video is None:
+                                toggle_video()
+                            record("follow_requested", **follower.tracking)
+                            say("下层", message)
+                        except (ValueError, KeyError, TypeError, RuntimeError, OSError) as exc:
+                            say("程序", "未开始跟随。"+str(exc))
+                        continue
                     command = local_command(phrase)
                     say("你", phrase)
+                    if follower is not None and follower.active and command not in ("/hold", "/quit", "/status"):
+                        say("程序", "跟随黄色方块期间请用停止按钮、H/空格或 /hold 停止。")
+                        continue
                     if pick:
                         hint = pick.execution_hint(phrase)
                         if hint:
@@ -764,6 +845,8 @@ def run_chat(args):
                     if command in ("/hold", "/quit"):
                         focus = scene_topic = None
                         player.clear()
+                        if follower is not None and follower.active:
+                            follower.stop("手动停止" if command == "/hold" else "退出", hold=False)
                         motion.hold()
                         say("程序", motion.last_result)
                         if command == "/quit":
@@ -1100,19 +1183,23 @@ def run_chat(args):
                     last_frame = now
                 if args.hover_only:
                     ui.update_actions(pick,False,ready and not busy)
+                if args.follow_yellow:
+                    ui.update_follow(follower, bridge.measured is not None and camera_age < .5)
                 if now-last_status > .2:
                     angles = degrees(bridge.measured)
                     pending = motion.pending is not None or player.pending is not None or bool(pick and pick.pending)
                     if not args.hover_only:
                         ui.update_actions(pick, pending, ready and not busy)
                     activity = "仿真预演末帧，/live 退出" if player.summary else current_activity()
+                    if follower is not None and follower.active:
+                        activity = follower.message
                     if pick and (pick.state=="preview" or pick.pending):
                         remaining = max(0, int(np.ceil(pick.deadline-time.monotonic())))
                         activity = f"{pick.item['id']} · 剩余 {remaining} 秒 · {activity}"
                     if evidence_text:
                         activity = evidence_text + "    " + activity
                     rates = (f" · 采集 {camera_stats['fps']:.1f} / 主循环 {loop_stats['fps']:.1f} Hz"
-                             if camera_stats and args.hover_only else "")
+                             if camera_stats and (args.hover_only or args.follow_yellow) else "")
                     ui.status.set(f"{'实机' if args.real else '模拟'} · {args.model.upper()}/{control_name} · {bridge.status} · "
                                   f"{'Qwen不可用' if failure else 'Qwen思考中' if busy else 'Qwen就绪' if ready else 'Qwen加载中'}{rates}\n"
                                   f"相机{'在线' if camera_age < 1 else '重连中 ' + camera_error[:56] if camera_error else '等待图像'} · {activity}\n"
@@ -1121,6 +1208,7 @@ def run_chat(args):
                              "watch": watch.spec if watch else None,
                              **({"scene_estimate": world} if args.parcel else {}),
                              "real": args.real, "ready": ready, "busy": busy,"hover_only":args.hover_only,
+                             "follow_yellow": args.follow_yellow, "follow_rate_deg": args.follow_rate,
                              "controller":control_name,
                              "model_pid": worker.process.pid, "model_error": failure, "camera_error": camera_error,
                              "status": bridge.status, "camera_age": camera_age,
@@ -1138,6 +1226,10 @@ def run_chat(args):
                         state.update(motors=bridge.link.diagnostics(),hover_tracking=pick.tracking,
                                      hover_stop=pick.last_stop,
                                      holding=goal is not None and pick.state=="idle")
+                    if follower is not None:
+                        state.update(follow_active=follower.active, follow_state=follower.state,
+                                     follow_message=follower.message, follow_tracking=follower.tracking,
+                                     holding=goal is not None and not follower.active)
                     if pick and pick.state!="idle":
                         state.update(pick_state=pick.state,pick_phase=pick.segment.name if pick.route else None,
                                      active=pick.state=="following",surveyed=pick.reviewed,
@@ -1196,6 +1288,8 @@ def run_chat(args):
     finally:
         if pick:
             pick.shutdown()
+        if follower:
+            follower.stop("程序退出", hold=False)
         motion.hold()
         done.set()
         bridge.link.done.set()

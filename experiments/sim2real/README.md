@@ -8,6 +8,19 @@
 
 点击「结束录像」保存带编码器读数的 MP4 和原始图像。在仓库根目录运行 `./qwen_twin.sh --export-camera` 另存纯实拍。旧录像可指定 `./qwen_twin.sh --export-camera experiments/sim2real/logs/real-时间戳.frames`。
 
+## 实机连续跟随黄色方块（闭环）
+
+在仓库根目录运行：
+
+```bash
+./qwen_real.sh --model 4b --follow-yellow --record
+```
+
+- 点「开始跟随黄块」或输入「开始跟随黄色方块」启动；先调用 `Link.apply` 进入 JOINTCTRL，再由 OpenMV 固定孔阵 + 黄块六点 PnP 取得基座系位置，每帧做 URDF 末端逆解，通过 `Link.retarget(..., rate=..., accel=...)` 以 250 Hz 限速链路持续下发关节参考。
+- 末端目标保持夹爪向下、位于基座安装面上方 120 mm；J7 保持启动时的开度。只做非接触高位跟随。
+- 默认最大关节速度 20°/s、加速度 60°/s²，可用 `--follow-rate` 调整（2–40°/s）。点红色停止键、H/空格、`/hold` 或输入 `停止` 请求保持；观测丢失超过 0.8 s、目标超出工作区（X 0.20–0.60 m、Y ±0.35 m）或逆解不可达超过 1 s 时自动保持并停止。
+- 该入口只使用相机/编码器与显式 URDF 逆解，不调用 Qwen 的控制器选择槽位；未接入仿真中的随机摆动目标或 MPPI 控制器。
+
 ## 随机移动黄块，只看 OpenMV
 
 在仓库根目录运行 `./qwen_twin.sh --track`。按 Q 或 Esc 退出。此入口只用相机，不启动仿真、Qwen 或机械臂连接。需要日志时加 `--log /tmp/z1-track.jsonl`，文件名须未使用。加 `--reuse-camera` 只读取已运行的 VGA 流。

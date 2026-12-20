@@ -85,6 +85,8 @@ class Link(threading.Thread):
         self.demo_reset = None
         self.synchronized = False
         self.path_remaining = None
+        self.path_rate = None
+        self.path_accel = None
         self.holding = False
         self.sent_velocity = np.zeros(7)
         self.motor_feedback = None
@@ -177,6 +179,8 @@ class Link(threading.Thread):
             self.reference = self.measured.copy()
             self.synchronized = synchronized
             self.path_remaining = None
+            self.path_rate = None
+            self.path_accel = None
             self.holding = False
             self.sent_velocity.fill(0.)
             self.goal = target.copy()
@@ -190,16 +194,29 @@ class Link(threading.Thread):
                 self.reference = self.measured.copy()
                 self.holding = True
                 self.path_remaining = None
+                self.path_rate = None
+                self.path_accel = None
                 self.sent_velocity.fill(0.)
                 self.status = "保持当前位置"
 
-    def retarget(self, target, *, hover_dt=None, approach_dt=None):
-        """Update a closed-loop setpoint without resetting the 250 Hz speed limiter."""
+    def retarget(self, target, *, hover_dt=None, approach_dt=None, rate=None, accel=None):
+        """Update a closed-loop setpoint without resetting the 250 Hz speed limiter.
+
+        `rate` and `accel` optionally override the approach defaults (rad/s,
+        rad/s²) for closed-loop following. They remain bounded to avoid
+        unbounded targets from a faulty caller.
+        """
         with self.lock:
             if (self.measured is None or time.monotonic()-self.stamp >= FRESH
                     or self.goal is None or self.mode != JOINTCTRL):
                 raise ValueError("闭环控制失去有效反馈或 JOINTCTRL 状态")
             validate_target(target, self.measured, self.limits)
+            path_rate = APPROACH_RATE if rate is None else float(rate)
+            path_accel = APPROACH_ACCEL if accel is None else float(accel)
+            if (not np.isfinite([path_rate, path_accel]).all()
+                    or not 0 < path_rate <= np.deg2rad(45.)
+                    or not 0 < path_accel <= np.deg2rad(180.)):
+                raise ValueError("跟随速度或加速度超出允许范围")
             interval = hover_dt if hover_dt is not None else approach_dt
             if interval is not None:
                 if self.demo or not DT<=interval<=.05:
@@ -209,8 +226,10 @@ class Link(threading.Thread):
                     raise ValueError("空载对准需要保持夹爪开度")
                 # q and qd describe the same short, bounded segment, as in
                 # Unitree's highcmd_development.cpp. Never extrapolate beyond it.
-                interval = max(interval, float(np.max(abs(target-self.reference)))/APPROACH_RATE)
+                interval = max(interval, float(np.max(abs(target-self.reference)))/path_rate)
             self.path_remaining = interval
+            self.path_rate = path_rate
+            self.path_accel = path_accel
             self.holding = False
             self.synchronized = False
             self.goal = target.copy()
@@ -228,6 +247,7 @@ class Link(threading.Thread):
         self.gripper_samples.clear()
         self.reference = self.goal = self.measured = None
         self.path_remaining = self.motor_feedback = None
+        self.path_rate = self.path_accel = None
         self.holding = False
         self.sent_velocity.fill(0.)
         self.rejected = None
@@ -266,12 +286,14 @@ class Link(threading.Thread):
             return None
         delta = self.goal-self.reference
         if self.path_remaining is not None:
-            remaining = max(DT, self.path_remaining, float(np.max(abs(delta)))/APPROACH_RATE)
+            rate = self.path_rate or APPROACH_RATE
+            accel = self.path_accel or APPROACH_ACCEL
+            remaining = max(DT, self.path_remaining, float(np.max(abs(delta)))/rate)
             # Limit the velocity ramp, including entry from a slightly
             # negative J2 encoder reading to its first in-range setpoint.
             # A stopped axis must never coast beyond its screened target.
             speed = self.sent_velocity[:6]
-            change = APPROACH_ACCEL*DT
+            change = accel*DT
             speed += np.clip(delta[:6]/remaining-speed,-change,change)
             speed[:] = np.clip(speed,np.minimum(0.,delta[:6]/DT),np.maximum(0.,delta[:6]/DT))
             self.reference[:6] += speed*DT
