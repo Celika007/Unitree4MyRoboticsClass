@@ -52,7 +52,17 @@
 |离线跳过 Qwen，检查夹持动力学| `./qwen_twin.sh --demo cube --viewer` |
 |实拍静态布局初始化的三项离线试验| `./qwen_twin.sh --field --simulate --model 4b --render` |
 |在已保存的实拍布局中自由提问并预演| `./qwen_twin.sh --field --question '把它拿起来' --answer '黄色小方块' --viewer` |
+|控制器选择与参数对照（离线）| `./qwen_twin.sh --evaluate routing` |
 |运行新模块测试| `./qwen_twin.sh --check` |
+
+### Qwen 选择控制方案与参数（离线孪生）
+
+`twin/language.py` 在原有任务字段后增加受限字段 `controller`（`auto` / `mpc` / `mppi`）和 `params`（`horizon`、`control_hz`、`samples`、`temperature`）。Qwen 通过单 token 约束槽位读取“慢而精的静态抓取”“快而不精的动态追踪”或显式的 MPC/MPPI 说法；`twin/semantics.py` 同时用文本规则核对控制器名称、窗口、频率和采样数，冲突或越限时改为澄清追问。`auto` 默认解析为 MPC。
+
+- `twin/params.py` 白名单限制参数：MPC 窗口 6–24 步、控制频率 10–40 Hz，且预测时域至少 0.5 秒；只给频率时按约 0.6 秒自动放大窗口。MPPI 窗口 4–20 步、采样 32–256、温度 0.1–5.0。
+- `twin/mpc.py`（OSQP 关节速度 MPC）与 `twin/mppi.py`（7 通道关节速度采样 MPPI）共用 `Goal`/`World`/`Trial` 接口；`Trial` 按 `Decision.controller` 实例化控制器，并把 `controller` 和 `controller_config` 写入报告。
+- MPPI 在目标附近按位姿误差自动缩小采样方差，第一步仍须通过关节限位、速率、奇异性和规划场景接触检查。参数只进入离线孪生仿真，未接入 `qwen_real.sh` 实机下发。
+- 语言回归新增 7 条控制器/参数句（4B 合计 22 条全部符合）；`./qwen_twin.sh --evaluate routing` 对 MPC/MPPI 及参数变体做离线闭环对照。
 
 观察前断开 OpenMV IDE 和其他相机程序，保留正在运行的厂家控制器。OpenMV 通过 USB 调试串口取图，默认 `/dev/ttyACM0`。程序先读现有帧，若没有输出可在 RAM 启动 VGA 脚本。`--restart-camera` 会主动替换当前 RAM 脚本，不刷固件。只有一个程序能占用本机 UDP 8072。关闭原来的对话或 viewer 后再启动，若仅想看相机可用 `--camera-only`。无匹配反馈时隐藏机械臂。画面中 J7 为编码器有符号角。
 

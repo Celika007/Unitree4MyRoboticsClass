@@ -5,6 +5,7 @@ from time import perf_counter
 import mujoco as mj
 import numpy as np
 
+from .control import build_controller
 from .evaluate import jaw_box, save, stats
 from .geometry import difference
 from .kinematics import ContactPolicy, Infeasible, World
@@ -129,6 +130,13 @@ class Trial:
             if gesture is None or not gesture.consume(request):
                 self.status = "await_gesture"
                 return self.status
+        try:
+            self.mpc = build_controller(self.world, decision)
+        except ValueError as exc:
+            self.status = "invalid_controller"
+            self.stop = dict(t=0., reason=str(exc), issued=0)
+            return self.status
+        self.controller = self.mpc.name
         self.id = decision.instance_id
         state = self.registry.states[self.id]
         self.origin = state.T_base_object.copy()
@@ -272,6 +280,7 @@ class Trial:
                       stop=self.stop,obstacles=self.obstacles,setup=self.plant.setup,
                       blackout=self.blackout,id=self.id,simulated_s=self.now,completed=self.knots,
                       axis=self.axis,axis_costs=self.axis_costs,steps=len(rows),dt=self.mpc.dt,horizon=self.mpc.n,
+                      controller=self.mpc.name,controller_config=self.mpc.config,
                       global_scans=self.registry.frontend.full_scans,
                       local_scans=self.registry.frontend.local_scans,
                       scale_retries=self.registry.frontend.scale_retries,

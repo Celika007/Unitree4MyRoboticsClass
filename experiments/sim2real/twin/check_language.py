@@ -60,6 +60,22 @@ TRANSFER = [
     ("摇七下黄色小方块",Decision("none")),
 ]
 
+# Natural-language controller selection and bounded parameter requests.
+ROUTING = [
+    ("用 MPPI 快速对准黄色方块，控制频率 30 Hz",
+     Decision("above","I1",controller="mppi",params={"control_hz":30})),
+    ("用 MPC 慢而精地对准黄色方块，窗口设为 16 步",
+     Decision("above","I1",controller="mpc",params={"horizon":16})),
+    ("快而不精地动态追踪，用 MPPI 让夹爪指向黄色方块上方，采样 256",
+     Decision("above","I1",controller="mppi",params={"samples":256})),
+    ("慢而精地静态抓取黄色方块，用 MPC，预测窗口 20 步，控制频率 10 Hz",
+     Decision("hold","I1",controller="mpc",params={"horizon":20,"control_hz":10})),
+    ("用 MPPI 把黄色小方块拿起来", Decision("hold","I1",controller="mppi")),
+    ("快而不精地动态追踪，让夹爪对准黄色方块上方",
+     Decision("above","I1",controller="mppi")),
+    ("慢而精地静态抓取黄色小方块", Decision("hold","I1",controller="mpc")),
+]
+
 def match(expected,actual):
     if expected.task in ("none","ask"):
         return expected.task == actual.task
@@ -79,7 +95,7 @@ def check(model, *, transfer=False):
     save(output,report)
     if registry.failures:
         return
-    for text,expected in (TRANSFER if transfer else CASES):
+    for text,expected in (TRANSFER if transfer else CASES+ROUTING):
         i = len(model.calls)
         req = registry.request(text,rgb)
         actual = req.decision

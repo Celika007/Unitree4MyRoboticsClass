@@ -115,6 +115,31 @@ def controls():
               r.get("stop"),flush=True)
 
 
+def routing_demo():
+    """Compare language-selectable controllers and parameter presets offline."""
+    cases = [
+        ("mpc_default", HOVER),
+        ("mpc_h16_hz20", Decision("above","I1",controller="mpc",params={"horizon":16})),
+        ("mpc_auto_hz30", Decision("above","I1",controller="mpc",params={"control_hz":30})),
+        ("mppi_default", Decision("above","I1",controller="mppi")),
+        ("mppi_h16_hz30_s128", Decision("above","I1",controller="mppi",
+                                        params={"horizon":16,"control_hz":30,"samples":128})),
+        ("mpc_hold", HOLD),
+        ("mppi_hold", Decision("hold","I1",controller="mppi")),
+    ]
+    rows = []
+    for name, decision in cases:
+        start = perf_counter()
+        result = run_one("routing_"+name, decision, record=False)
+        result.update(name=name, wall_s=round(perf_counter()-start,3))
+        rows.append(result)
+        print(name, result["status"], result.get("physical_success"),
+              result.get("controller"), result.get("controller_config"),
+              result.get("steps"), result.get("wall_s"), flush=True)
+        save(LOGS/"routing.json", rows)
+    return rows
+
+
 def robustness(seed=20261218, count=12, width=640):
     """Perturb the two initial poses jointly. Preserve failures in the denominator."""
     if count<1:
@@ -145,7 +170,7 @@ def robustness(seed=20261218, count=12, width=640):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("suite",choices=("perception","control","robustness","language","validation",
+    p.add_argument("suite",choices=("perception","control","routing","robustness","language","validation",
                                     "phrasing","reidentify","examples"))
     p.add_argument("--model",choices=("2b","4b"),default="4b")
     p.add_argument("--count",type=int,default=12)
@@ -158,6 +183,8 @@ def main():
         return evaluate.main()
     if args.suite=="control":
         return controls()
+    if args.suite=="routing":
+        return routing_demo()
     if args.suite=="robustness":
         return robustness(count=args.count,width=args.width,seed=args.seed)
     with local_model(args.model) as model:

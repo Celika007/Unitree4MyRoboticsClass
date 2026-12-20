@@ -10,8 +10,10 @@ import numpy as np
 from .dialogue import Dialogue, confirmed, interpret, unchanged
 from .events import Victory
 from .language import Decision, Identity, Qwen, parse
+from .params import resolve, validate_params
 from .registration import Request, catalog
-from .semantics import verify, veto
+from .semantics import (choose_controls, controller_from_language, explicit_controller,
+                        extract_params, verify, verify_controls, veto)
 from .simulator import desk
 
 
@@ -40,6 +42,56 @@ class SemanticTests(unittest.TestCase):
             parse('{"task":"none",'+json.dumps(base)[1:],["I1"])
         ask = Decision("ask",question="要操作哪个物体？")
         self.assertEqual(parse(json.dumps(asdict(ask)),[]),ask)
+
+    def test_controller_params_schema_is_bounded_and_backward_compatible(self):
+        # Old six-field payloads remain accepted with defaults filled in.
+        base = {k: v for k, v in asdict(self.grasp).items() if k not in ("controller", "params")}
+        self.assertEqual(parse(json.dumps(base), ["I1"]), self.grasp)
+        routed = Decision("above", "I1", controller="mppi",
+                          params={"horizon": 8, "control_hz": 30, "samples": 128, "temperature": 0.4})
+        self.assertEqual(parse(json.dumps(asdict(routed)), ["I1"]), routed)
+        self.assertEqual(resolve("auto", {})["name"], "mpc")
+        self.assertEqual(resolve("mppi", {"horizon": 8})["samples"], 64)
+        for controller, params in (
+                ("bad", {}), ("auto", {"samples": 128}), ("mpc", {"temperature": 1.}),
+                ("mpc", {"horizon": 4}), ("mpc", {"horizon": 12, "control_hz": 40}),
+                ("mppi", {"horizon": 24}), ("mppi", {"samples": 16}),
+                ("mppi", {"control_hz": 30.}), ("mpc", {"horizon": True}),
+                ("mpc", {"unknown": 1})):
+            with self.subTest(controller=controller, params=params), self.assertRaises(ValueError):
+                validate_params(controller, params)
+        with self.assertRaises(ValueError):
+            Decision("ask", question="要操作哪个物体？", controller="mppi")
+        with self.assertRaises(ValueError):
+            Decision("hold", "I1", params={"samples": 128})
+
+    def test_controller_language_rules_and_verification(self):
+        self.assertEqual(controller_from_language("快而不精地动态追踪"), "mppi")
+        self.assertEqual(controller_from_language("慢而精的静态抓取"), "mpc")
+        self.assertEqual(controller_from_language("用Mppi快速对准"), "mppi")
+        self.assertEqual(controller_from_language("把黄色小方块拿起来晃两下"), None)
+        self.assertEqual(extract_params("把 MPC 预测窗口设为 16 步，控制频率设为 30 Hz"),
+                         {"horizon": 16, "control_hz": 30})
+        self.assertEqual(extract_params("MPPI 采样 256，窗口长一点"), {"horizon": 20, "samples": 256})
+        self.assertEqual(extract_params("频率高一点，采样少一点"),
+                         {"control_hz": 30, "samples": 64})
+        slots = {"controller": 2, "horizon": 4, "rate": 4, "samples": 3}
+        self.assertEqual(choose_controls("用 MPPI 快速对准，控制频率 30 Hz", slots),
+                         ("mppi", {"control_hz": 30}))
+        self.assertEqual(choose_controls("把黄色方块拿起来", slots), ("auto", {}))
+        self.assertEqual(choose_controls("用 MPC 慢而精地抓取，窗口设为 16 步", slots),
+                         ("mpc", {"horizon": 16}))
+        self.assertEqual(choose_controls("算得快一点，对准黄色方块", slots),
+                         ("mppi", {"control_hz": 30}))
+        self.assertEqual(choose_controls("用MPPI快速对准，请自行选择合适控制频率",
+                                         {"controller": 2, "rate": 3, "horizon": 1, "samples": 2}),
+                         ("mppi", {"horizon": 10, "control_hz": 30, "samples": 64}))
+        self.assertEqual(resolve("mpc", {"control_hz": 30})["horizon"], 18)
+        decision = Decision("above", "I1", controller="mppi", params={"control_hz": 30})
+        self.assertIsNone(verify_controls("用 MPPI 快速对准，控制频率 30 Hz", decision))
+        self.assertIsNotNone(verify_controls("用 MPC 对准，控制频率 30 Hz", decision))
+        self.assertIsNotNone(verify_controls("用 MPPI 快速对准，控制频率 20 Hz", decision))
+        self.assertIsNotNone(verify_controls("快而不精地动态追踪", Decision("above", "I1")))
 
     def test_unrepresented_and_conflicting_goals(self):
         ids = [self.who,Identity("I2","cardboard_box",90.,1)]

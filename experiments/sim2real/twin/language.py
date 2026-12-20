@@ -4,18 +4,20 @@ This module imports neither a trained action head nor an arm driver. Its public
 outputs contain semantic goals, never Cartesian coordinates or joint values.
 """
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
 from time import perf_counter
 
-from .semantics import SHAKE, VICTORY, consequence, explicit_cycles, questions, reference_unclear, verify, veto
+from .params import describe as describe_controls, validate_params
+from .semantics import SHAKE, VICTORY, choose_controls, consequence, explicit_cycles, questions, reference_unclear, verify, verify_controls, veto
 
 
 LABELS = {"yellow_cube":"黄色小方块", "cardboard_box":"棕色快递盒"}
 OUTCOMES = {"above":"夹爪在目标正上方朝下", "hold":"把目标拿起来并保持夹持",
             "present":"把目标拿起并递到仿真交接区，继续夹持", "restore":"拿起后放回原处"}
-FIELDS = {"task","instance_id","trigger","cycles","axis","question"}
+FIELDS = {"task","instance_id","trigger","cycles","axis","question","controller","params"}
+REQUIRED_FIELDS = {"task","instance_id","trigger","cycles","axis","question"}
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,14 @@ class Decision:
     cycles: int = 0
     axis: str = "auto"
     question: object = None
+    controller: str = "auto"
+    params: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        if self.task in OUTCOMES:
+            validate_params(self.controller, self.params)
+        elif self.controller != "auto" or self.params:
+            raise ValueError("非执行分支不能携带控制方案或参数")
 
     @property
     def executable(self):
@@ -35,12 +45,14 @@ class Decision:
         if not self.executable:
             return self.question or "无可执行的目标"
         trigger = "看到剪刀手后才" if self.trigger == "victory" else "现在"
+        controls = describe_controls(self.controller, self.params)
+        suffix = f"（{controls}）" if controls else ""
         if self.task=="above":
-            return f"{trigger}将夹爪指向 {self.instance_id} 的正上方"
+            return f"{trigger}将夹爪指向 {self.instance_id} 的正上方{suffix}"
         direction = {"x":"前后","y":"左右","z":"上下","auto":""}[self.axis]
         motion = f"，{direction}晃动{self.cycles}次" if self.cycles else ""
         end = {"hold":"", "restore":"，再放回原处","present":"，再递给用户"}[self.task]
-        return f"{trigger}拿起 {self.instance_id}{motion}{end}"
+        return f"{trigger}拿起 {self.instance_id}{motion}{end}{suffix}"
 
 
 def _unique(pairs):
@@ -52,8 +64,10 @@ def _unique(pairs):
 
 def parse(raw, valid_ids):
     spec = json.loads(raw,object_pairs_hook=_unique)
-    if type(spec) is not dict or set(spec)!=FIELDS:
+    if (type(spec) is not dict or not REQUIRED_FIELDS <= set(spec) <= FIELDS):
         raise ValueError("目标格式不完整")
+    spec.setdefault("controller","auto")
+    spec.setdefault("params",{})
     d = Decision(**spec)
     if (type(d.task) is not str or d.task not in (*OUTCOMES,"none","ask") or
             d.trigger not in ("now","victory") or type(d.cycles) is not int
@@ -241,12 +255,14 @@ class Qwen:
             return Decision("none")
         prompts = questions(labels)
         slots = self._slots(text,prompts)
+        control_slots = {k: slots[k] for k in ("controller","horizon","rate","samples") if k in slots}
         clause = consequence(text)
         if clause!=text and VICTORY.search(text):
             # Decode what should hold *after* the cue, preserving the original trigger.
             trigger = slots["trigger"]
             slots = self._slots(clause,prompts)
             slots["trigger"] = trigger
+        slots.update(control_slots)
         index = slots["instance_id"]
         outcome = slots["task"] if self.size=="4b" else slots["final"]
         if reference_unclear(text):
@@ -288,13 +304,15 @@ class Qwen:
         if cycles>4 or (oscillation and cycles==0):
             return self.ask(text,ordered,"需要明确晃动次数")
         direction = ("auto","y","z","x")[slots["axis"]] if cycles else "auto"
-        spec = Decision(("above","hold","present","restore")[outcome],item.instance_id,
-                        ("now","victory")[slots["trigger"]],cycles,direction)
         try:
+            controller, params = choose_controls(text, slots)
+            spec = Decision(("above","hold","present","restore")[outcome],item.instance_id,
+                            ("now","victory")[slots["trigger"]],cycles,direction,
+                            controller=controller,params=params)
             decision = parse(json.dumps(asdict(spec)),[o.instance_id for o in ordered])
         except ValueError as exc:
             return self.ask(text,ordered,str(exc))
-        issue = verify(text,decision,item)
+        issue = verify(text,decision,item) or verify_controls(text,decision)
         if issue:
             return self.ask(text,ordered,issue)
         return decision

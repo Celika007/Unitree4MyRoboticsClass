@@ -98,6 +98,7 @@ def gate(key, states, now, *, require_grasp=False, max_age=.16):
 
 class MPC:
     """Optimize seven reference channels, including aperture, in radians."""
+    name = "mpc"
     vmax = np.array([1.,1.,1.1,1.3,1.25,1.35,1.15])
     amax = np.array([2.8,2.8,3.,3.5,3.,3.5,3.5])
     min_sigma = .0015
@@ -111,6 +112,7 @@ class MPC:
             raise ValueError("预测域不足以减速至停止")
         self.times = np.arange(1,horizon+1)*step
         self.I,self.L,self.D = horizon_matrices(horizon,7,step)
+        self.config = dict(name=self.name, control_hz=round(1./step, 6), dt=step, horizon=horizon)
         self.terminal = self.I[-7:]
         self.previous = None
         self.previous_goal = None
@@ -191,7 +193,7 @@ class MPC:
             solver = self.osqp.OSQP()
             solver.setup(P=sparse.csc_matrix(np.triu(P)), q=g, A=sparse.csc_matrix(np.vstack(A)),
                          l=np.concatenate(lower), u=np.concatenate(upper),verbose=False,
-                         eps_abs=1e-6,eps_rel=1e-6,polishing=True,max_iter=4000)
+                         eps_abs=1e-6,eps_rel=1e-6,polishing=True,max_iter=30000)
             if warm is not None:
                 solver.warm_start(x=warm)
             result = solver.solve(raise_error=False)
