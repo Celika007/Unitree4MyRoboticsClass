@@ -1,0 +1,12 @@
+<body name="tool" pos=".095 0 -.032">
+  <geom name="palm" type="box" size=".018 .046 .009" mass=".07"/>
+  <site name="tcp" pos="0 0 -.036" size=".003"/>
+  <body name="left_finger" pos="0 .008 0">
+    <joint name="left_slide" type="slide" axis="0 1 0" range="0 .033" damping="1"/>
+    <geom name="left_pad" type="box" pos="0 0 -.025" size=".011 .004 .024" mass=".026" friction="1.2 .005 .001" condim="4"/>
+  </body>
+  <body name="right_finger" pos="0 -.008 0">
+    <joint name="right_slide" type="slide" axis="0 -1 0" range="0 .033" damping="1"/>
+    <geom name="right_pad" type="box" pos="0 0 -.025" size=".011 .004 .024" mass=".026" friction="1.2 .005 .001" condim="4"/>
+  </body>
+</body>

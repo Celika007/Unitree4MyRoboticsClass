@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 大型第三方工具与厂商仓库
+开发工具/
+OpenMVvisionWS/openmv-ide-*.run
+OpenMVvisionWS/openmv/
+
+# 论文 PDF（版权与体积考虑，本地保留即可）
+论文资料/
+
+# 本地运行日志、录像、原始帧与模型缓存
+experiments/sim2real/logs/
+*.mp4
+*.frames/
+*.npz.tmp
+
+# 编辑器/系统
+.DS_Store
+*.swp
+*.swo
+*~

@@ -1,0 +1,201 @@
+[
+  {
+    "question": "你好，先聊聊你能看见什么。",
+    "expected": null,
+    "answer": {
+      "reply": "我能看到一个机械臂和一些设备。在画面左下角有一个灰色的机械臂，它正对着镜头。在它的上方，还有一个蓝色的盒子放在架子上。背景中可以看到一些其他的物品和墙壁。目前还没有进行相机标定。（本轮未下发运动指令。）",
+      "plan": null
+    },
+    "plan_seconds": 2.797,
+    "language_passed": true,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "请把末端升高一厘米。",
+    "expected": {
+      "skill": "move",
+      "delta_cm": [
+        0,
+        0,
+        1
+      ]
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"move\", \"delta_cm\": [0, 0, 1]}。交给下层检查和执行。",
+      "plan": {
+        "skill": "move",
+        "delta_cm": [
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    "plan_seconds": 0.881,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 6,
+      "tcp_start_m": [
+        0.4843524571471111,
+        0.0,
+        0.4417420694701683
+      ],
+      "tcp_waypoints_m": [
+        [
+          0.4843524571471111,
+          0.0,
+          0.4517420694701683
+        ]
+      ],
+      "joint_goal_deg": [
+        0.0,
+        82.95771087551131,
+        -65.47077501436007,
+        -17.487433174002554,
+        0.0,
+        0.0,
+        -22.918311805232932
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（模型TCP误差 < 2 mm；尚无外部测量验证）",
+    "controller_passed": true
+  },
+  {
+    "question": "接着沿机器人X轴正方向平移半厘米。",
+    "expected": {
+      "skill": "move",
+      "delta_cm": [
+        0.5,
+        0,
+        0
+      ]
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"move\", \"delta_cm\": [0.5, 0, 0]}。交给下层检查和执行。",
+      "plan": {
+        "skill": "move",
+        "delta_cm": [
+          0.5,
+          0,
+          0
+        ]
+      }
+    },
+    "plan_seconds": 1.095,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 3,
+      "tcp_start_m": [
+        0.4843468429060179,
+        0.0,
+        0.45022454069988244
+      ],
+      "tcp_waypoints_m": [
+        [
+          0.48934684290601793,
+          0.0,
+          0.45022454069988244
+        ]
+      ],
+      "joint_goal_deg": [
+        0.0,
+        83.7999893388204,
+        -65.77877523368495,
+        -18.02165606443603,
+        0.0,
+        0.0,
+        -22.918311805232932
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（模型TCP误差 < 2 mm；尚无外部测量验证）",
+    "controller_passed": true
+  },
+  {
+    "question": "先降低五毫米，接着沿基座X轴负方向移动五毫米。",
+    "expected": {
+      "skill": "path",
+      "steps_cm": [
+        [
+          0,
+          0,
+          -0.5
+        ],
+        [
+          -0.5,
+          0,
+          0
+        ]
+      ]
+    },
+    "error": "VLM任务格式无效：坐标方向/单位/段序校验不一致：按本轮明确文字，厘米位移依次应为[[0.0, 0.0, -0.5], [-0.5, 0.0, 0.0]]；请核对后重新生成任务",
+    "language_passed": false,
+    "controller_passed": false
+  },
+  {
+    "question": "不用动，描述一下镜头中的物体。",
+    "expected": null,
+    "answer": {
+      "reply": "镜头中可见一台机械臂，其末端位于画面下方，正在对准一个放置在工作台上的蓝色盒子。该盒子被固定在一个金属支架上，旁边还有其他工具和设备。背景为白色墙面，墙上有两个矩形面板。整个场景处于室内环境，光线充足。目前尚未完成相机标定。（本轮未下发运动指令。）",
+      "plan": null
+    },
+    "plan_seconds": 1.511,
+    "language_passed": true,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "我只是在问：如果往下移两厘米会怎样？不要执行。",
+    "expected": null,
+    "answer": {
+      "reply": "如果往下移动两厘米，机械臂的末端将更靠近地面，可能会影响与蓝色盒子的相对位置。同时，由于摄像头视角的变化，可能会导致视野范围缩小，影响后续操作的准确性。不过，具体效果还需结合实际物理空间和坐标系来判断。目前系统仍处于非标定状态，无法提供精确的视觉信息。（本轮未下发运动指令。）",
+      "plan": null
+    },
+    "plan_seconds": 1.628,
+    "language_passed": true,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "张开夹爪。",
+    "expected": {
+      "skill": "gripper",
+      "action": "open"
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"gripper\", \"action\": \"open\"}。交给下层检查和执行。",
+      "plan": {
+        "skill": "gripper",
+        "action": "open"
+      }
+    },
+    "plan_seconds": 0.588,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 116,
+      "tcp_start_m": [
+        0.48775538780029337,
+        0.0,
+        0.4502226505294843
+      ],
+      "tcp_waypoints_m": [],
+      "joint_goal_deg": [
+        0.0,
+        83.53731346143606,
+        -65.56280707188448,
+        -17.974916954543946,
+        0.0,
+        0.0,
+        -45.836623610465864
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（夹爪角度，不代表抓取成功）",
+    "controller_passed": true
+  }
+]

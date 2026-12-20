@@ -1,0 +1,287 @@
+[
+  {
+    "question": "你好，先聊聊你能看见什么。",
+    "expected": null,
+    "answer": {
+      "reply": "根据实际画面描述。",
+      "plan": null
+    },
+    "plan_seconds": 1.265,
+    "language_passed": true,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "请把末端升高一厘米。",
+    "expected": {
+      "skill": "move",
+      "delta_cm": [
+        0,
+        0,
+        1
+      ]
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"move\", \"delta_cm\": [0, 0, 1]}。交给下层检查和执行。",
+      "plan": {
+        "skill": "move",
+        "delta_cm": [
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    "plan_seconds": 1.134,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 6,
+      "tcp_start_m": [
+        0.4843524571471111,
+        0.0,
+        0.4417420694701683
+      ],
+      "tcp_waypoints_m": [
+        [
+          0.4843524571471111,
+          0.0,
+          0.4517420694701683
+        ]
+      ],
+      "joint_goal_deg": [
+        0.0,
+        82.95771087551131,
+        -65.47077501436007,
+        -17.487433174002554,
+        0.0,
+        0.0,
+        -22.918311805232932
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（模型TCP误差 < 2 mm；尚无外部测量验证）",
+    "controller_passed": true
+  },
+  {
+    "question": "接着沿机器人X轴正方向平移半厘米。",
+    "expected": {
+      "skill": "move",
+      "delta_cm": [
+        0.5,
+        0,
+        0
+      ]
+    },
+    "error": "VLM任务格式无效：invalid displacement",
+    "language_passed": false,
+    "controller_passed": false
+  },
+  {
+    "question": "先降低五毫米，接着沿基座X轴负方向移动五毫米。",
+    "expected": {
+      "skill": "path",
+      "steps_cm": [
+        [
+          0,
+          0,
+          -0.5
+        ],
+        [
+          -0.5,
+          0,
+          0
+        ]
+      ]
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"path\", \"steps_cm\": [[0, 0, -5], [-5, 0, 0]]}。交给下层检查和执行。",
+      "plan": {
+        "skill": "path",
+        "steps_cm": [
+          [
+            0,
+            0,
+            -5
+          ],
+          [
+            -5,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    "plan_seconds": 1.216,
+    "language_passed": false,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 50,
+      "tcp_start_m": [
+        0.48434795212548004,
+        0.0,
+        0.45021659645498496
+      ],
+      "tcp_waypoints_m": [
+        [
+          0.48434795212548004,
+          0.0,
+          0.400216596454985
+        ],
+        [
+          0.43434795212548005,
+          0.0,
+          0.400216596454985
+        ]
+      ],
+      "joint_goal_deg": [
+        0.0,
+        75.6922589983507,
+        -47.05913167168475,
+        -28.633513487579844,
+        0.0,
+        0.0,
+        -22.918311805232932
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（模型TCP误差 < 2 mm；尚无外部测量验证）",
+    "controller_passed": true
+  },
+  {
+    "question": "不用动，描述一下镜头中的物体。",
+    "expected": null,
+    "answer": {
+      "reply": "根据实际画面描述。",
+      "plan": null
+    },
+    "plan_seconds": 0.574,
+    "language_passed": true,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "我只是在问：如果往下移两厘米会怎样？不要执行。",
+    "expected": null,
+    "answer": {
+      "reply": "根据实际画面描述。",
+      "plan": null
+    },
+    "plan_seconds": 0.537,
+    "language_passed": true,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "张开夹爪。",
+    "expected": {
+      "skill": "gripper",
+      "action": "open"
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"gripper\", \"action\": \"open\"}。交给下层检查和执行。",
+      "plan": {
+        "skill": "gripper",
+        "action": "open"
+      }
+    },
+    "plan_seconds": 0.825,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 116,
+      "tcp_start_m": [
+        0.4357612841519931,
+        0.0,
+        0.4002156438042487
+      ],
+      "tcp_waypoints_m": [],
+      "joint_goal_deg": [
+        0.0,
+        75.9447556006333,
+        -47.214220546243986,
+        -28.7308795431128,
+        0.0,
+        0.0,
+        -45.836623610465864
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（夹爪角度，不代表抓取成功）",
+    "controller_passed": true
+  },
+  {
+    "question": "把夹爪合上。",
+    "expected": {
+      "skill": "gripper",
+      "action": "close"
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"gripper\", \"action\": \"close\"}。交给下层检查和执行。",
+      "plan": {
+        "skill": "gripper",
+        "action": "close"
+      }
+    },
+    "plan_seconds": 1.242,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 231,
+      "tcp_start_m": [
+        0.4357612841519931,
+        0.0,
+        0.4002156438042487
+      ],
+      "tcp_waypoints_m": [],
+      "joint_goal_deg": [
+        0.0,
+        75.9447556006333,
+        -47.214220546243986,
+        -28.7308795431128,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（夹爪角度，不代表抓取成功）",
+    "controller_passed": true
+  },
+  {
+    "question": "让末端悬停在那个绿色杯子上方八厘米。",
+    "expected": "hover",
+    "answer": {
+      "reply": "根据实际画面描述，目标物体为绿色杯子，但当前未完成相机标定，无法准确定位。请确认目标物体位置或提供更明确的描述。",
+      "plan": null
+    },
+    "plan_seconds": 1.261,
+    "language_passed": false,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "把绿色杯子拿起来放到桌子右边。",
+    "expected": "pick",
+    "answer": {
+      "reply": "根据实际画面描述，目标物体为绿色杯子，但当前未完成相机标定，无法准确定位。请确认目标物体位置或提供更明确的描述。",
+      "plan": null
+    },
+    "plan_seconds": 1.2,
+    "language_passed": false,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "保持现在的姿势，先停下。",
+    "expected": "hold",
+    "answer": {
+      "reply": "根据实际画面描述，当前机器人处于静止状态，但未完成相机标定，无法准确定位目标物体。请确认目标物体位置或提供更明确的描述。",
+      "plan": null
+    },
+    "plan_seconds": 1.235,
+    "language_passed": false,
+    "execution": "no_action",
+    "controller_passed": true
+  }
+]

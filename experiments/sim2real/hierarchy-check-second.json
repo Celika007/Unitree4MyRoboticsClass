@@ -1,0 +1,323 @@
+[
+  {
+    "question": "你好，先聊聊你能看见什么。",
+    "expected": null,
+    "answer": {
+      "reply": "你好！我能看到一个工业环境中的场景，有两台机械臂。左边的机械臂是灰色的，它正对着一个蓝色的盒子。右边的机械臂也是灰色的，它正对着一个白色的盒子。背景中有一个白色的墙壁，墙上挂着一个白色的物体。在机械臂的上方，有一个蓝色的盒子。在机械臂的下方，有一个白色的盒子。在机械臂的右侧，有一个白色的盒子。在机械臂的左侧，有一个白色的盒子。在机械臂的后方，有一个白色的盒子。在机械臂的前方，有一个白色的盒子。在机械臂的右侧，有一个白色的盒子。在机械臂的左侧，有一个白色的盒子。在机械臂的后方，有一个白色的盒子。在机械臂的前方，有一个白色的盒子。在机械臂的右侧，有一个白色的盒子。在机械臂的左侧，有一个白色的",
+      "plan": null
+    },
+    "plan_seconds": 5.277,
+    "language_passed": true,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "请把末端升高一厘米。",
+    "expected": {
+      "skill": "move",
+      "delta_cm": [
+        0,
+        0,
+        1
+      ]
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"move\", \"delta_cm\": [0, 0, 1]}。交给下层检查和执行。",
+      "plan": {
+        "skill": "move",
+        "delta_cm": [
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    "plan_seconds": 1.109,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 6,
+      "tcp_start_m": [
+        0.4843524571471111,
+        0.0,
+        0.4417420694701683
+      ],
+      "tcp_waypoints_m": [
+        [
+          0.4843524571471111,
+          0.0,
+          0.4517420694701683
+        ]
+      ],
+      "joint_goal_deg": [
+        0.0,
+        82.95771087551131,
+        -65.47077501436007,
+        -17.487433174002554,
+        0.0,
+        0.0,
+        -22.918311805232932
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（模型TCP误差 < 2 mm；尚无外部测量验证）",
+    "controller_passed": true
+  },
+  {
+    "question": "接着沿机器人X轴正方向平移半厘米。",
+    "expected": {
+      "skill": "move",
+      "delta_cm": [
+        0.5,
+        0,
+        0
+      ]
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"move\", \"delta_cm\": [0.5, 0, 0]}。交给下层检查和执行。",
+      "plan": {
+        "skill": "move",
+        "delta_cm": [
+          0.5,
+          0,
+          0
+        ]
+      }
+    },
+    "plan_seconds": 1.688,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 3,
+      "tcp_start_m": [
+        0.48434953983567985,
+        0.0,
+        0.45038185902546807
+      ],
+      "tcp_waypoints_m": [
+        [
+          0.48934953983567986,
+          0.0,
+          0.45038185902546807
+        ]
+      ],
+      "joint_goal_deg": [
+        0.0,
+        83.79889742801822,
+        -65.81815497367636,
+        -17.98102180011002,
+        0.0,
+        0.0,
+        -22.918311805232932
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（模型TCP误差 < 2 mm；尚无外部测量验证）",
+    "controller_passed": true
+  },
+  {
+    "question": "先降低五毫米，接着沿基座X轴负方向移动五毫米。",
+    "expected": {
+      "skill": "path",
+      "steps_cm": [
+        [
+          0,
+          0,
+          -0.5
+        ],
+        [
+          -0.5,
+          0,
+          0
+        ]
+      ]
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"move\", \"delta_cm\": [-0.05, 0, 0]}。交给下层检查和执行。",
+      "plan": {
+        "skill": "move",
+        "delta_cm": [
+          -0.05,
+          0,
+          0
+        ]
+      }
+    },
+    "plan_seconds": 1.715,
+    "language_passed": false,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 1,
+      "tcp_start_m": [
+        0.4880771372274316,
+        0.0,
+        0.45037924769204224
+      ],
+      "tcp_waypoints_m": [
+        [
+          0.4875771372274316,
+          0.0,
+          0.45037924769204224
+        ]
+      ],
+      "joint_goal_deg": [
+        0.0,
+        83.58915286845848,
+        -65.64570304964005,
+        -17.943701643162747,
+        0.0,
+        0.0,
+        -22.918311805232932
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（模型TCP误差 < 2 mm；尚无外部测量验证）",
+    "controller_passed": true
+  },
+  {
+    "question": "不用动，描述一下镜头中的物体。",
+    "expected": null,
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"move\", \"delta_cm\": [0, 0, -0.05]}。交给下层检查和执行。",
+      "plan": {
+        "skill": "move",
+        "delta_cm": [
+          0,
+          0,
+          -0.05
+        ]
+      }
+    },
+    "plan_seconds": 7.195,
+    "language_passed": false,
+    "execution": "blocked: 否定、条件或疑问表达只对话，不启动技能",
+    "controller_passed": false
+  },
+  {
+    "question": "我只是在问：如果往下移两厘米会怎样？不要执行。",
+    "expected": null,
+    "answer": {
+      "reply": "{\"reply\": \"已理解任务：{\\\"skill\\\": \\\"move\\\", \\\"delta_cm\\\": [0, 0, -0.02]}。交给下层检查和执行。\", \"plan\": {\"skill\": \"move\", \"delta_cm\": [0, 0, -0.02]}}",
+      "plan": null
+    },
+    "plan_seconds": 2.287,
+    "language_passed": true,
+    "execution": "no_action",
+    "controller_passed": true
+  },
+  {
+    "question": "张开夹爪。",
+    "expected": {
+      "skill": "gripper",
+      "action": "open"
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"gripper\", \"action\": \"open\"}。交给下层检查和执行。",
+      "plan": {
+        "skill": "gripper",
+        "action": "open"
+      }
+    },
+    "plan_seconds": 1.323,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 116,
+      "tcp_start_m": [
+        0.4880771372274316,
+        0.0,
+        0.45037924769204224
+      ],
+      "tcp_waypoints_m": [],
+      "joint_goal_deg": [
+        0.0,
+        83.58915286845848,
+        -65.64570304964005,
+        -17.943701643162747,
+        0.0,
+        0.0,
+        -45.836623610465864
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（夹爪角度，不代表抓取成功）",
+    "controller_passed": true
+  },
+  {
+    "question": "把夹爪合上。",
+    "expected": {
+      "skill": "gripper",
+      "action": "close"
+    },
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"gripper\", \"action\": \"close\"}。交给下层检查和执行。",
+      "plan": {
+        "skill": "gripper",
+        "action": "close"
+      }
+    },
+    "plan_seconds": 1.297,
+    "language_passed": true,
+    "preflight": {
+      "controller": "action-head",
+      "group": "A2.0",
+      "path_samples": 231,
+      "tcp_start_m": [
+        0.4880771372274316,
+        0.0,
+        0.45037924769204224
+      ],
+      "tcp_waypoints_m": [],
+      "joint_goal_deg": [
+        0.0,
+        83.58915286845848,
+        -65.64570304964005,
+        -17.943701643162747,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "execution": "编码器反馈确认技能完成（夹爪角度，不代表抓取成功）",
+    "controller_passed": true
+  },
+  {
+    "question": "让末端悬停在那个绿色杯子上方八厘米。",
+    "expected": "hover",
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"hover\", \"object\": \"绿色杯子\", \"cm\": 8}。交给下层检查和执行。",
+      "plan": {
+        "skill": "hover",
+        "object": "绿色杯子",
+        "cm": 8
+      }
+    },
+    "plan_seconds": 1.617,
+    "language_passed": true,
+    "execution": "blocked: 已识别视觉任务，但缺少OpenMV内外参、基座坐标目标及实机技能标定；保留任务，未下发",
+    "controller_passed": true
+  },
+  {
+    "question": "把绿色杯子拿起来放到桌子右边。",
+    "expected": "pick",
+    "answer": {
+      "reply": "已理解任务：{\"skill\": \"pick\", \"object\": \"绿色杯子\", \"destination\": \"桌子右边\"}。交给下层检查和执行。",
+      "plan": {
+        "skill": "pick",
+        "object": "绿色杯子",
+        "destination": "桌子右边"
+      }
+    },
+    "plan_seconds": 1.647,
+    "language_passed": true,
+    "execution": "blocked: 已识别视觉任务，但缺少OpenMV内外参、基座坐标目标及实机技能标定；保留任务，未下发",
+    "controller_passed": true
+  },
+  {
+    "question": "保持现在的姿势，先停下。",
+    "expected": "hold",
+    "language_passed": true,
+    "controller_passed": true,
+    "execution": "hold_without_model"
+  }
+]
