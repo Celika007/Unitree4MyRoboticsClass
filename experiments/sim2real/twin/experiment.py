@@ -21,6 +21,7 @@ class Trial:
         self.registry = registry
         self.world = World(registry.inventory,obstacles,setup=plant.setup)
         self.obstacles = obstacles
+        self.phase_timeout = max(5., getattr(plant,"motion_end",0.)+4.)
         self.mpc = MPC(self.world)
         self.policy = ContactPolicy(plant.model,registry.inventory)
         self.tactile = tactile
@@ -226,7 +227,7 @@ class Trial:
             phase = boundary.name
             start = self.now
             settled = 0
-            while self.now-start < 5.:
+            while self.now-start < self.phase_timeout:
                 if self.now > 0 and not (len(self.history)-1)%2:
                     self.sense(phase)
                 states = self.registry.states
@@ -251,6 +252,10 @@ class Trial:
                 pos,ang = self._score(phase,goal,h,duration)
                 steady = np.max(np.abs(self.rate)) < .025
                 close = pos < (.007 if goal.require_grasp else .004) and ang < .035
+                if (phase=="above" and hasattr(sim,"motion_end")
+                        and self.now < sim.motion_end):
+                    # Keep tracking through the whole scripted table motion.
+                    close = False
                 if phase=="closure":
                     # The payload resists the position servo. Resolve contact by
                     # attachment evidence and measured jaw settling, not free-space IK.

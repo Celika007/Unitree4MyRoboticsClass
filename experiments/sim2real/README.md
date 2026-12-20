@@ -64,7 +64,7 @@
 - MPPI 在目标附近按位姿误差自动缩小采样方差，第一步仍须通过关节限位、速率、奇异性和规划场景接触检查。参数只进入离线孪生仿真，未接入 `qwen_real.sh` 实机下发。
 - 语言回归新增 7 条控制器/参数句（4B 合计 22 条全部符合）；`./qwen_twin.sh --evaluate routing` 对 MPC/MPPI、参数变体及移动目标跟踪做离线闭环对照。加 `--render` 会在 `logs/explicit/control/` 生成带控制器/窗口/采样标注的 `routing_*.mp4` 与末帧 PNG；手势条件任务可用 `./qwen_twin.sh --question '如果我出剪刀手就把快递盒递给我' --gesture-sample --model 4b --render` 录制。手势由 `scene_watch.py` 的静态手势分类触发（剪刀手、握拳、张开手掌等），不是连续跟随人手。
 - 此前的末端跟踪基线 [`experiments/z1_tracking.py`](../../z1_tracking.py) 已有任务空间 `mppi_50hz`（50 Hz、128×10 速度采样，积分运动学评分）；真值观测记录在 `experiments/tracking.csv`，相机观测在 `tracking_camera.csv`。它对静态目标 RMSE 更低，但关节加速度和移动目标跟踪不如 50 Hz 预测反馈。当前孪生的 `twin/mppi.py` 是同一思想在 7 通道关节速度、显式 `World` 碰撞/限位和 `Goal` 接口上的实现，并把移动目标用例纳入 `routing` 对照。
-- `./qwen_twin.sh --question '黄色方块会在桌面上来回滑动，请夹爪悬停在它上方跟住它。请自行决定控制方法、预测窗口、控制频率和采样数。' --model 4b --moving --render --output <前缀>` 可录制 Qwen 自主选择控制器与参数的移动方块跟踪视频；`--moving` 使用 `SlidingTarget`（横向 36 mm），只验证非接触悬停。画面会显示 Qwen 所选控制器与 `horizon/control_hz/samples`。
+- `./qwen_twin.sh --question '黄色方块会在桌面上来回滑动，请夹爪悬停在它上方跟住它。请自行决定控制方法、预测窗口、控制频率和采样数。' --model 4b --moving --render --output <前缀>` 可录制 Qwen 自主选择控制器与参数的移动方块跟踪视频；`--moving` 使用 `SlidingTarget` 随机多航点摆动，默认 10 s，可用 `--motion-seconds`、`--motion-seed` 调整，只验证非接触悬停。画面会显示 Qwen 所选控制器与 `horizon/control_hz/samples`。
 
 观察前断开 OpenMV IDE 和其他相机程序，保留正在运行的厂家控制器。OpenMV 通过 USB 调试串口取图，默认 `/dev/ttyACM0`。程序先读现有帧，若没有输出可在 RAM 启动 VGA 脚本。`--restart-camera` 会主动替换当前 RAM 脚本，不刷固件。只有一个程序能占用本机 UDP 8072。关闭原来的对话或 viewer 后再启动，若仅想看相机可用 `--camera-only`。无匹配反馈时隐藏机械臂。画面中 J7 为编码器有符号角。
 

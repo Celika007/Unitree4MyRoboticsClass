@@ -164,11 +164,55 @@ class Simulation:
 
 
 class SlidingTarget(Simulation):
-    """An exogenous 36 mm table motion for a non-contact tracking test only."""
+    """A randomised multi-waypoint table motion for a non-contact tracking test."""
+    def __init__(self, objects=None, *, motion_seconds=10., motion_seed=20261221, **kwargs):
+        super().__init__(objects, **kwargs)
+        if not np.isfinite(motion_seconds) or motion_seconds < 2.:
+            raise ValueError("motion_seconds 至少为 2 秒")
+        self.motion_seconds = float(motion_seconds)
+        self.motion_seed = int(motion_seed)
+        self.motion_start = .15
+        obj = self.objects[0]
+        self._center = np.array(obj["center_m"][:2], dtype=float)
+        self._waypoints, self._times = self._plan_motion()
+        self.motion_end = self.motion_start+self.motion_seconds
+
+    def _plan_motion(self):
+        rng = np.random.default_rng(self.motion_seed)
+        count = max(6, int(round(self.motion_seconds/1.25)))
+        durations = rng.uniform(.8, 1.3, count)
+        durations = durations/durations.sum()*self.motion_seconds
+        times = np.r_[0., np.cumsum(durations)]
+        waypoints = [self._center.copy()]
+        parcel = np.array([.464, -.018])
+        for index in range(count):
+            if index == count-1:
+                waypoints.append(self._center.copy())
+                continue
+            for _ in range(200):
+                candidate = self._center+rng.uniform([-.035, -.050], [.030, .025])
+                if (np.linalg.norm(candidate-parcel) > .105
+                        and np.linalg.norm(candidate-waypoints[-1]) > .022):
+                    break
+            waypoints.append(candidate)
+        return np.asarray(waypoints), times
+
+    def _target_xy(self, t):
+        tau = t-self.motion_start
+        if tau <= 0.:
+            return self._waypoints[0].copy()
+        if tau >= self.motion_seconds:
+            return self._waypoints[-1].copy()
+        index = int(np.searchsorted(self._times, tau, side="right")-1)
+        index = min(max(index, 0), len(self._times)-2)
+        span = self._times[index+1]-self._times[index]
+        u = np.clip((tau-self._times[index])/span, 0., 1.)
+        s = u*u*u*(u*(6*u-15)+10)  # quintic smoothstep, zero speed at waypoints
+        return self._waypoints[index]*(1-s)+self._waypoints[index+1]*s
+
     def step(self,q):
         super().step(q)
         obj = self.objects[0]
-        center = np.array(obj["center_m"])
-        u = np.clip((self.data.time-.15)/1.3,0.,1.)
-        center[1] += .036*(3*u*u-2*u*u*u)
+        center = np.array(obj["center_m"], dtype=float)
+        center[:2] = self._target_xy(self.data.time)
         self.set_fixture(obj["id"],transform(center,Rotation.from_euler("z",obj["yaw_deg"],degrees=True)))

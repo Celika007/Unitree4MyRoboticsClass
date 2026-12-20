@@ -35,12 +35,14 @@ def collision_witness(sim, samples, ids):
 
 
 def run_one(name, decision, *, model=None, objects=None, obstacles=(), moving=False, tactile=True,
-            blackout=None, samples=None, record=True, width=640, title=None):
+            blackout=None, samples=None, record=True, width=640, title=None,
+            motion_seconds=10., motion_seed=20261221):
     if moving and decision.task!="above":
         raise ValueError("移动测试只验证非接触悬停")
     cls = SlidingTarget if moving else Simulation
+    options = dict(motion_seconds=motion_seconds, motion_seed=motion_seed) if moving else {}
     start = perf_counter()
-    with cls(objects,obstacles=obstacles,width=width,height=width*3//4) as sim:
+    with cls(objects,obstacles=obstacles,width=width,height=width*3//4,**options) as sim:
         inventory = catalog(sim.objects)
         reg = Registry(sim.camera,inventory,support_z=TABLE,model=model)
         rgb = sim.image()
