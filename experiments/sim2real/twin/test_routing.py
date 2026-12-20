@@ -78,3 +78,14 @@ class RoutingSimulationTests(unittest.TestCase):
         self.assertEqual(result["controller_config"]["horizon"], 10)
         self.assertLess(result["hover_error_mm"], 5.)
         self.assertEqual(result["bilateral_samples"], 0)
+
+    def test_mppi_tracks_moving_target(self):
+        from .benchmark import run_one
+        decision = Decision("above", "I1", controller="mppi")
+        result = run_one("test_routing_moving_mppi", decision, moving=True, record=False)
+        self.assertEqual(result["status"], "completed")
+        self.assertTrue(result["physical_success"])
+        self.assertEqual(result["controller"], "mppi")
+        self.assertTrue(result["moving_fixture"])
+        self.assertLess(result["hover_error_mm"], 5.)
+        self.assertEqual(result["bilateral_samples"], 0)

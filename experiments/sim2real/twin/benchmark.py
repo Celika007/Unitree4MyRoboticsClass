@@ -118,19 +118,21 @@ def controls():
 def routing_demo():
     """Compare language-selectable controllers and parameter presets offline."""
     cases = [
-        ("mpc_default", HOVER),
-        ("mpc_h16_hz20", Decision("above","I1",controller="mpc",params={"horizon":16})),
-        ("mpc_auto_hz30", Decision("above","I1",controller="mpc",params={"control_hz":30})),
-        ("mppi_default", Decision("above","I1",controller="mppi")),
+        ("mpc_default", HOVER, {}),
+        ("mpc_h16_hz20", Decision("above","I1",controller="mpc",params={"horizon":16}), {}),
+        ("mpc_auto_hz30", Decision("above","I1",controller="mpc",params={"control_hz":30}), {}),
+        ("mppi_default", Decision("above","I1",controller="mppi"), {}),
         ("mppi_h16_hz30_s128", Decision("above","I1",controller="mppi",
-                                        params={"horizon":16,"control_hz":30,"samples":128})),
-        ("mpc_hold", HOLD),
-        ("mppi_hold", Decision("hold","I1",controller="mppi")),
+                                        params={"horizon":16,"control_hz":30,"samples":128}), {}),
+        ("moving_mpc", HOVER, dict(moving=True)),
+        ("moving_mppi", Decision("above","I1",controller="mppi"), dict(moving=True)),
+        ("mpc_hold", HOLD, {}),
+        ("mppi_hold", Decision("hold","I1",controller="mppi"), {}),
     ]
     rows = []
-    for name, decision in cases:
+    for name, decision, options in cases:
         start = perf_counter()
-        result = run_one("routing_"+name, decision, record=False)
+        result = run_one("routing_"+name, decision, record=False, **options)
         result.update(name=name, wall_s=round(perf_counter()-start,3))
         rows.append(result)
         print(name, result["status"], result.get("physical_success"),
