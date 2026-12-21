@@ -192,7 +192,7 @@ class ChatWindow:
         examples = ("例：第一关节正向转2度  ·  J1回到零度" if diagnostics else
                     "仿真例句  把黄色方块拿起来晃两下再放回去  ·  /live 返回相机画面" if not real else
                     "高位对准黄色方块  ·  黄色方块在哪  ·  /status" if hover_only else
-                    "开始跟随黄色方块  ·  黄色方块在哪  ·  /status" if follow_yellow else
+                    "开始跟随黄色方块  ·  如果我出剪刀手就指向黄色方块  ·  /status" if follow_yellow else
                     "夹起黄色方块  ·  拿起黄色方块晃两下  ·  /status" if manual_only else
                     "看一下黄色方块在哪  ·  末端沿 Z 轴向上移动 5 毫米  ·  /status")
         tk.Label(self.root, text=examples + "\n"
@@ -434,7 +434,7 @@ def run_chat(args):
         clock = time.strftime("%H:%M:%S")
         if kind == "message":
             journal.write(f"**{clock} {fields['role']}**：{fields['message']}\n\n")
-        elif kind.startswith(("pick_", "follow_")) or kind in ("startup", "initial_feedback", "model_answer", "skill_preflight", "skill_started",
+        elif kind.startswith(("pick_", "follow_", "real_gesture_")) or kind in ("startup", "initial_feedback", "model_answer", "skill_preflight", "skill_started",
                       "watch_started", "watch_triggered", "watch_cancelled", "program_preflight",
                       "program_started", "program_finished", "model_rejected", "execution", "rejected", "closed"):
             journal.write(f"### {clock} {kind}\n\n```json\n{json.dumps(fields,ensure_ascii=False,indent=2)}\n```\n\n")
@@ -503,15 +503,18 @@ def run_chat(args):
             from real_pick import RealPick,hover_frame,hover_start_text
         pick = RealPick(bridge.link,record,hover_only=args.hover_only)
     follower = None
-    follow_intent = None
+    follow_intent = gesture_request = gesture_cancel = None
+    real_gesture = None
     if (args.real and args.manual and args.parcel and not args.joint_diagnostics
             and not args.hover_only):
         import cv2
         cv2.setNumThreads(1)
         if __package__:
             from .follow_cube import FollowCube, follow_intent
+            from .real_gesture import RealGestureTrigger, gesture_request, gesture_cancel
         else:
             from follow_cube import FollowCube, follow_intent
+            from real_gesture import RealGestureTrigger, gesture_request, gesture_cancel
         follower = FollowCube(bridge.link, record, rate_deg=args.follow_rate)
     ui = ChatWindow(commands, args.real, not args.manual, args.joint_diagnostics,
                     manual_only=manual_only,hover_only=args.hover_only,
@@ -587,7 +590,16 @@ def run_chat(args):
         record("program_started", epoch=epoch, seconds=player.active["data"]["seconds"])
         say("程序", "正在播放 MuJoCo 接触仿真。不会下发关节指令。按停止或输入 /live 可退出。")
 
+    def cancel_gesture(reason):
+        nonlocal real_gesture
+        if real_gesture is not None:
+            real_gesture.close()
+            real_gesture = None
+            record("real_gesture_cancelled", reason=reason)
+
     def current_activity():
+        if real_gesture is not None:
+            return real_gesture.description
         if follower is not None and follower.state != "idle" and follower.message:
             return follower.message
         if pick and pick.message:
@@ -633,7 +645,7 @@ def run_chat(args):
         say("程序",collision_notice())
     if args.follow_yellow and follower:
         say("程序","连续跟随：用固定孔阵+黄块六点 PnP 估计基座系位置，末端保持在基座面上方 120 mm 跟随黄色方块。")
-        say("程序","输入自然语言（如「跟着黄色方块」「开始跟随黄色方块」）或用按钮启动；停止键、H/空格、/hold 或「停止跟随」请求保持。夹爪开度保持不变。")
+        say("程序","输入自然语言（如「跟着黄色方块」）或用按钮启动；也可以说「如果我出剪刀手就指向黄色方块」进入手势等待。停止键、H/空格、/hold 或「停止跟随」请求保持。夹爪开度保持不变。")
         say("程序",collision_notice())
     elif not pick and not args.joint_diagnostics:
         if args.real:
@@ -690,6 +702,35 @@ def run_chat(args):
                     else:
                         if was_active and not follower.active:
                             say("程序", follower.message)
+                if real_gesture is not None:
+                    description = real_gesture.description
+                    try:
+                        event = real_gesture.advance(world, rgb, now)
+                    except (ValueError, RuntimeError, OSError) as exc:
+                        cancel_gesture("手势识别错误："+str(exc))
+                        say("程序", "手势识别出错，已取消等待："+str(exc))
+                        event = None
+                    if event == "timeout":
+                        cancel_gesture("等待超时")
+                        say("程序", "手势等待超时，未运动。请重新说手势指令。")
+                    elif event == "trigger":
+                        say("程序", "识别到剪刀手。")
+                        record("real_gesture_triggered", description=description,
+                               measured_deg=degrees(bridge.measured))
+                        cancel_gesture("已触发")
+                        if bridge.measured is None or camera_age > .5 or world is None:
+                            say("程序", "手势已识别，但当前缺少有效反馈或黄色方块定位，未运动。")
+                        else:
+                            try:
+                                if pick:
+                                    pick.cancel()
+                                message = follower.start(bridge.measured, world, time.monotonic())
+                                if record_follow and video is None:
+                                    toggle_video()
+                                record("follow_requested", question="剪刀手手势触发", **follower.tracking)
+                                say("下层", "已识别剪刀手，"+message)
+                            except (ValueError, KeyError, TypeError, RuntimeError, OSError) as exc:
+                                say("程序", "手势触发但未开始指向："+str(exc))
                 payload = (world or {}).get("payload") if args.real else None
                 evidence_text = ""
                 if payload:
@@ -746,6 +787,41 @@ def run_chat(args):
                     if args.real and phrase == "/video":
                         toggle_video()
                         continue
+                    if follower is not None and isinstance(phrase, str):
+                        request = gesture_request(phrase)
+                        if request is not None:
+                            if follower.active:
+                                say("程序", "当前正在跟随，请先停止再设置手势触发。")
+                                continue
+                            if bridge.measured is None or camera_age > .5 or rgb is None:
+                                say("程序", "等待有效的七轴反馈和 OpenMV 画面。")
+                                continue
+                            cancel_gesture("重新登记手势")
+                            try:
+                                if __package__:
+                                    from .real_gesture import RealGestureTrigger
+                                else:
+                                    from real_gesture import RealGestureTrigger
+                                real_gesture = RealGestureTrigger(time.monotonic())
+                            except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                                say("程序", "无法加载手势识别模型："+str(exc))
+                                continue
+                            say("你", phrase)
+                            say("程序", "已进入手势等待：稳定识别到剪刀手后，机械臂将移到黄色方块上方并跟随。说「取消」或其他指令可取消。")
+                            record("real_gesture_armed", question=phrase, gesture=request["gesture"], timeout=120.)
+                            continue
+                    if real_gesture is not None and isinstance(phrase, str) and phrase != "/status":
+                        if phrase in ("/hold", "/quit"):
+                            cancel_gesture("收到停止或退出指令")
+                            say("程序", "已取消手势等待，未运动。")
+                        elif gesture_cancel(phrase):
+                            say("你", phrase)
+                            cancel_gesture("用户取消")
+                            say("程序", "已取消手势等待，未运动。")
+                            continue
+                        else:
+                            cancel_gesture("收到其他指令")
+                            say("程序", "收到其他指令，已取消手势等待。")
                     if follower is not None and isinstance(phrase, str):
                         exact = phrase in ("/follow", "开始跟随黄色方块", "开始跟随黄块", "跟随黄色方块")
                         intent = follow_intent(phrase)
@@ -1254,6 +1330,12 @@ def run_chat(args):
                         state.update(follow_active=follower.active, follow_state=follower.state,
                                      follow_message=follower.message, follow_tracking=follower.tracking,
                                      holding=goal is not None and not follower.active)
+                    if real_gesture is not None:
+                        state.update(real_gesture_armed=True, real_gesture_label=real_gesture.label,
+                                     real_gesture_confidence=real_gesture.confidence,
+                                     real_gesture_frames=real_gesture.frames)
+                    else:
+                        state.update(real_gesture_armed=False)
                     if pick and pick.state!="idle":
                         state.update(pick_state=pick.state,pick_phase=pick.segment.name if pick.route else None,
                                      active=pick.state=="following",surveyed=pick.reviewed,
@@ -1312,6 +1394,8 @@ def run_chat(args):
     finally:
         if pick:
             pick.shutdown()
+        if real_gesture is not None:
+            real_gesture.close()
         if follower:
             follower.stop("程序退出", hold=False)
         motion.hold()
