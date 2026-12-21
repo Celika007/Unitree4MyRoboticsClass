@@ -15,27 +15,35 @@ DWELL = 1.
 MIN_FRAMES = 6
 
 
-def victory_landmarks(landmarks):
-    """Rotation/mirror-invariant victory check from 21 MediaPipe hand points.
-
-    Extended index/middle fingers reach farther from the wrist than their PIP
-    joints; ring/pinky stay folded. Ratios are relative to the hand itself, so
-    a sideways or tilted V in the camera image still matches.
-    """
+def gesture_landmarks(landmarks):
+    """Rotation/mirror-invariant gesture fallback from 21 MediaPipe hand points."""
     try:
         pts = np.array([[p.x, p.y, p.z] for p in landmarks], dtype=float)
     except (AttributeError, TypeError, ValueError):
-        return False
+        return None
     if pts.shape != (21, 3) or not np.isfinite(pts).all():
-        return False
+        return None
     wrist = pts[0]
     def reach(tip, pip):
         return float(np.linalg.norm(pts[tip]-wrist) /
                      max(1e-6, np.linalg.norm(pts[pip]-wrist)))
-    extended = (reach(8, 6), reach(12, 10))
-    folded = (reach(16, 14), reach(20, 18))
-    return (min(extended) >= 1.12 and max(folded) <= .85
-            and min(extended)-max(folded) >= .30)
+    index, middle = reach(8, 6), reach(12, 10)
+    ring, pinky = reach(16, 14), reach(20, 18)
+    thumb = reach(4, 2)
+    four = (index, middle, ring, pinky)
+    if index >= 1.12 and middle >= 1.12 and ring <= .85 and pinky <= .85:
+        return "Victory"
+    if index >= 1.12 and middle <= .85 and ring <= .85 and pinky <= .85:
+        return "Pointing_Up"
+    if min(four) >= 1.05:
+        return "Open_Palm"
+    if max(four) <= .85 and thumb <= 1.25:
+        return "Closed_Fist"
+    return None
+
+
+def victory_landmarks(landmarks):
+    return gesture_landmarks(landmarks) == "Victory"
 
 
 class GestureSource:
@@ -66,12 +74,16 @@ class GestureSource:
         if result.gestures:
             best = result.gestures[0][0]
             label, score = best.category_name, best.score
-        if label == "Victory" and .55 <= score <= 1.:
+        geometric = gesture_landmarks(result.hand_landmarks[0])
+        if geometric in ("Victory", "Closed_Fist", "Open_Palm", "Pointing_Up"):
+            if label == geometric and .55 <= score <= 1.:
+                self.last_source = "model"
+                return label, score
+            self.last_source = "landmarks"
+            return geometric, .8
+        if label and .55 <= score <= 1.:
             self.last_source = "model"
             return label, score
-        if victory_landmarks(result.hand_landmarks[0]):
-            self.last_source = "landmarks"
-            return "Victory", .8
         self.last_source = "model" if label else ""
         return label, score
 

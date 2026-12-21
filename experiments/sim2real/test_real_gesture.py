@@ -73,6 +73,37 @@ class RealGestureTests(unittest.TestCase):
                 self.assertTrue(gesture_cancel(text))
         self.assertFalse(gesture_cancel("跟着黄色方块"))
 
+    def test_home_hold_and_other_gesture_actions(self):
+        self.assertEqual(gesture_request("如果我握拳就回到原位"),
+                         dict(gesture="Closed_Fist", action="home"))
+        self.assertEqual(gesture_request("看到我握紧拳头就复位"),
+                         dict(gesture="Closed_Fist", action="home"))
+        self.assertEqual(gesture_request("如果张开手掌就停止"),
+                         dict(gesture="Open_Palm", action="hold"))
+        self.assertEqual(gesture_request("看到我竖起大拇指就保持"),
+                         dict(gesture="Thumb_Up", action="hold"))
+        self.assertEqual(gesture_request("握拳就指向黄色方块"),
+                         dict(gesture="Closed_Fist", action="point"))
+        for text in ("握拳", "握拳或剪刀手就回到原位", "握拳就把方块放回原位",
+                     "看到我张开手掌", "如果握拳就回到原位吗？"):
+            with self.subTest(text=text):
+                self.assertIsNone(gesture_request(text))
+
+    def test_trigger_accepts_configured_gesture_and_action(self):
+        source = FakeSource([("Victory", .95), ("Victory", .95), ("Victory", .95),
+                             ("Closed_Fist", .9), ("Closed_Fist", .9), ("Closed_Fist", .9)])
+        watch = RealGestureTrigger(0., timeout=10., source=source,
+                                   gesture="Closed_Fist", action="home")
+        rgb = np.zeros((480, 640, 3), np.uint8)
+        self.assertIn("回到原位", watch.description)
+        for stamp in (1., 1.1, 1.3):
+            watch.last_stamp = stamp  # skip the three Victory frames
+            self.assertIsNone(watch.advance(scene(stamp=stamp+.01), rgb, stamp+.01))
+        for stamp in (2., 2.1, 2.3):
+            result = watch.advance(scene(stamp=stamp), rgb, stamp)
+        self.assertEqual(result, "trigger")
+        self.assertTrue(watch.triggered)
+
     def test_requires_three_hits_within_window(self):
         source = FakeSource([("Victory", .9), ("Victory", .95), ("Closed_Fist", .99),
                              ("Victory", .9), ("Victory", .40), ("Victory", .92)])
