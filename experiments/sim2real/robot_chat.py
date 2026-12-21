@@ -416,6 +416,10 @@ def main():
 
 
 def run_chat(args):
+    if __package__:
+        from .real_pick import collision_notice
+    else:
+        from real_pick import collision_notice
     args.log_dir.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     log = (args.log_dir / f"chat-{stamp}.jsonl").open("a", encoding="utf-8", buffering=1)
@@ -491,9 +495,9 @@ def run_chat(args):
         import cv2
         cv2.setNumThreads(1)
         if __package__:
-            from .real_pick import RealPick,collision_notice,hover_frame,hover_start_text
+            from .real_pick import RealPick,hover_frame,hover_start_text
         else:
-            from real_pick import RealPick,collision_notice,hover_frame,hover_start_text
+            from real_pick import RealPick,hover_frame,hover_start_text
         pick = RealPick(bridge.link,record,hover_only=args.hover_only)
     follower = None
     follow_intent = None
