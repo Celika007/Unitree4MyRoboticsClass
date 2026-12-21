@@ -114,15 +114,26 @@ class FollowCubeTests(unittest.TestCase):
         retargets = [call for call in link.calls if call[0] == "retarget"]
         self.assertGreater(np.linalg.norm(retargets[-1][1]-previous), 1e-3)
         self.assertAlmostEqual(retargets[-1][1][6], q0[6])
-        # A lost observation within the timeout keeps the last target; after it,
-        # the follower requests hold and stops.
+        # A lost observation holds the current position and waits; it does not
+        # end the session. A fresh frame resumes following automatically.
         follower.update(None, 10.3)
         self.assertTrue(follower.active)
-        follower.update(None, 11.0)
-        self.assertFalse(follower.active)
+        self.assertEqual(follower.state, "waiting")
         self.assertTrue(link.held)
-        self.assertIn("观测中断", follower.message)
+        self.assertIn("保持原位", follower.message)
+        follower.update(None, 11.0)
+        self.assertTrue(follower.active)
+        self.assertEqual(follower.state, "waiting")
+        before = len([c for c in link.calls if c[0] == "retarget"])
+        follower.update(scene(x=.372, y=-.136, stamp=2.0), 11.2)
+        self.assertTrue(follower.active)
+        self.assertIn(follower.state, ("following", "resuming"))
+        self.assertGreater(len([c for c in link.calls if c[0] == "retarget"]), before)
+        # Only an explicit stop ends the follower.
+        follower.stop("停止跟随")
+        self.assertFalse(follower.active)
         self.assertEqual(follower.state, "holding")
+        self.assertIn("停止跟随", follower.message)
 
     def test_natural_language_follow_intent(self):
         for text in ("开始跟随黄色方块", "跟着黄色方块", "帮我实时跟踪黄色小方块",
@@ -153,6 +164,11 @@ class FollowCubeTests(unittest.TestCase):
         self.assertFalse(follower.active)
         follower.start(q0, scene(stamp=1.), 10.)
         follower.update(scene(x=.85, y=0., stamp=1.1), 10.02)
-        self.assertFalse(follower.active)
+        self.assertTrue(follower.active)
+        self.assertEqual(follower.state, "waiting")
         self.assertTrue(link.held)
         self.assertIn("工作区", follower.message)
+        follower.update(scene(x=.372, y=-.136, stamp=2.0), 10.2)
+        self.assertTrue(follower.active)
+        self.assertNotEqual(follower.state, "waiting")
+        follower.stop("停止跟随")

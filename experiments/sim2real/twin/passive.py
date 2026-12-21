@@ -117,7 +117,7 @@ def stream(port="/dev/ttyACM0", *, restart=False, camera_only=False, reuse_only=
                         raise
                     restart = True
             if restart:
-                camera.start(vga=True)
+                camera.start(vga=True, jpeg=True)
                 first = camera.frame()
                 started = True
             if first.shape != (480,640,3):

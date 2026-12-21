@@ -142,10 +142,10 @@ class FrameRate:
                     gap_ms=round(1000*gap,2),max_gap_ms=round(1000*self.max_gap,2))
 
 
-def camera_loop(port, shared, lock, done, rotate180, tracker=None):
+def camera_loop(port, shared, lock, done, rotate180, tracker=None, jpeg=True):
     while not done.is_set():
         try:
-            capture_frames(port, shared, lock, done, rotate180, tracker)
+            capture_frames(port, shared, lock, done, rotate180, tracker, jpeg)
         except (OSError, ValueError, RuntimeError, struct.error, cv2.error) as exc:
             with lock:
                 shared.pop("rgb", None)
@@ -156,14 +156,14 @@ def camera_loop(port, shared, lock, done, rotate180, tracker=None):
             done.wait(2)
 
 
-def capture_frames(port, shared, lock, done, rotate180, tracker):
+def capture_frames(port, shared, lock, done, rotate180, tracker, jpeg=True):
     camera = None
     rate = FrameRate()
     observed = 0
     try:
         camera = OpenMVCamera(port)
         print("OpenMV firmware", camera.version(), flush=True)
-        camera.start(vga=tracker is not None)
+        camera.start(vga=tracker is not None, jpeg=tracker is not None and jpeg)
         while not done.is_set():
             rgb = camera.frame()
             stamp = time.monotonic()

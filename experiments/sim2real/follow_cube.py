@@ -27,8 +27,13 @@ else:
 WORKSPACE_X = (.20, .60)
 WORKSPACE_Y = (-.35, .35)
 DEFAULT_RATE_DEG = 20.
-DEFAULT_LOSS_TIMEOUT = .8
-UNREACHABLE_TIMEOUT = 1.
+_REASON_TEXT = {
+    "no_frame": "无相机画面", "fixed_reference_missing": "固定参考未就绪",
+    "reference_not_fixed": "固定参考未就绪", "ambiguous_cube": "黄色方块六点定位丢失",
+    "no_pnp_pose": "黄色方块位姿不可用", "no_six_vertices": "黄色方块六点定位丢失",
+    "invalid_pose": "黄色方块位姿无效", "out_of_workspace": "超出跟随工作区",
+    "unreachable": "末端逆解不可达", "joint_limit": "关节限位", "ik_failed": "末端逆解失败",
+}
 
 _FOLLOW_VERB = re.compile(r"跟随|跟踪|跟着|跟住|追上|追着|盯住|follow|track", re.I)
 _YELLOW = re.compile(r"黄色|黄块|黄小|小黄|yellow", re.I)
@@ -90,7 +95,7 @@ class FollowCube:
     """Camera-rate visual servo with link-rate-limited joint setpoints."""
 
     def __init__(self, link, record=None, *, rate_deg=DEFAULT_RATE_DEG,
-                 height=HOVER_Z, loss_timeout=DEFAULT_LOSS_TIMEOUT, lookahead=.08):
+                 height=HOVER_Z, lookahead=.08):
         rate_deg = float(rate_deg)
         if not np.isfinite(rate_deg) or not 2. <= rate_deg <= 40.:
             raise ValueError("跟随速度需在 2–40°/s 之间")
@@ -100,7 +105,6 @@ class FollowCube:
         self.rate = np.deg2rad(rate_deg)
         self.accel = np.deg2rad(rate_deg*3.)
         self.height = float(height)
-        self.loss_timeout = float(loss_timeout)
         self.lookahead = float(lookahead)
         self.active = False
         self.state = "idle"
@@ -114,7 +118,7 @@ class FollowCube:
         self.velocity = np.zeros(2)
         self.last_frame = None
         self.last_seen = None
-        self.unreachable_since = None
+        self.held_for_wait = False
         self.last_reason = ""
         self.tick = None
         self.last_log = 0.
@@ -168,7 +172,7 @@ class FollowCube:
         stamp = scene.get("timestamp_monotonic")
         self.last_frame = float(stamp) if isinstance(stamp, (int, float)) and np.isfinite(stamp) else None
         self.last_seen = float(now)
-        self.unreachable_since = None
+        self.held_for_wait = False
         self.last_reason = ""
         self.tick = None
         self.last_log = 0.
@@ -189,18 +193,16 @@ class FollowCube:
         xy, reason = cube_observation(scene)
         if xy is None:
             self.last_reason = reason
+            self.state = "waiting"
             age = None if self.last_seen is None else now-self.last_seen
-            self.tracking.update(visible=False, reason=reason,
+            self.tracking.update(state=self.state, visible=False, reason=reason,
                                  target_age_s=None if age is None else round(age, 3))
-            if self.last_seen is None or now-self.last_seen > self.loss_timeout:
-                self.stop("黄色方块观测中断："+reason)
+            self.message = f"等待黄色方块重新检测（{_REASON_TEXT.get(reason, reason)}）· 保持原位"
             return
         stamp = scene.get("timestamp_monotonic")
         if not isinstance(stamp, (int, float)) or not np.isfinite(stamp):
             stamp = now
         if self.last_frame is not None and stamp <= self.last_frame+1e-9:
-            if self.last_seen is None or now-self.last_seen > self.loss_timeout:
-                self.stop("黄色方块画面过期")
             return
         dt = .13 if self.last_frame is None else float(np.clip(stamp-self.last_frame, .02, .5))
         if self.last_raw_xy is not None:
@@ -212,26 +214,36 @@ class FollowCube:
         predicted = self.filtered_xy+self.velocity*self.lookahead
         if not (WORKSPACE_X[0] <= predicted[0] <= WORKSPACE_X[1]
                 and WORKSPACE_Y[0] <= predicted[1] <= WORKSPACE_Y[1]):
-            self.stop("黄色方块超出跟随工作区")
+            self.last_reason = "out_of_workspace"
+            self.last_frame = float(stamp)
+            self.last_seen = float(now)
+            self.state = "waiting"
+            self.tracking.update(state=self.state, visible=True, reason=self.last_reason,
+                                 target_age_s=0., target_mm=np.round(predicted*1000, 2).tolist())
+            self.message = f"等待黄色方块回到跟随范围（{_REASON_TEXT[self.last_reason]}）· 保持原位"
             return
         target_q, failure = self._solve_target(predicted, self.command_q)
         if target_q is None:
             self.last_reason = failure
-            if self.unreachable_since is None:
-                self.unreachable_since = now
-            self.tracking.update(visible=True, reason=failure, ik_ms=self.ik_ms)
-            if now-self.unreachable_since > UNREACHABLE_TIMEOUT:
-                self.stop("黄色方块目标逆解失败："+failure)
             self.last_frame = float(stamp)
             self.last_seen = float(now)
+            self.state = "waiting"
+            self.tracking.update(state=self.state, visible=True, reason=failure,
+                                 target_age_s=0., ik_ms=self.ik_ms)
+            self.message = f"等待黄色方块重新可跟随（{_REASON_TEXT.get(failure, failure)}）· 保持原位"
             return
-        self.unreachable_since = None
-        self.command_q = target_q
-        self.target_xy = predicted
         self.last_frame = float(stamp)
         self.last_seen = float(now)
         self.last_reason = ""
-        self.tracking.update(visible=True, reason="",
+        self.command_q = target_q
+        self.target_xy = predicted
+        if self.state in ("waiting", "resuming"):
+            self.state = "resuming"
+            self.record("follow_resumed", target_mm=np.round(self.target_xy*1000, 2).tolist(),
+                        reason=self.last_reason)
+        elif self.state != "engaging":
+            self.state = "following"
+        self.tracking.update(state=self.state, visible=True, reason="",
                              target_mm=np.round(self.target_xy*1000, 2).tolist(),
                              target_age_s=0., ik_ms=self.ik_ms)
 
@@ -247,10 +259,30 @@ class FollowCube:
         if self.link.goal is None or self.command_q is None or self.target_xy is None:
             self.stop("关节控制已中断", hold=False)
             return
+        if self.state == "waiting":
+            if not self.held_for_wait:
+                try:
+                    self.link.hold()
+                except (ValueError, OSError, RuntimeError) as exc:
+                    self.stop("请求保持失败："+str(exc), hold=False)
+                    return
+                self.held_for_wait = True
+                self.jaw_ref = float(q[6])
+                self.command_q = q[:6].copy()
+                self.tick = now
+                self.record("follow_holding", reason=self.last_reason,
+                            measured_deg=np.rad2deg(q).tolist())
+            self.tracking.update(state="waiting", reason=self.last_reason,
+                                 measured_deg=np.rad2deg(q[:6]).round(2).tolist(),
+                                 target_age_s=None if self.last_seen is None else round(now-self.last_seen, 3))
+            return
         if self.state == "engaging":
             self.state = "following"
             self.record("follow_engaged", measured_deg=np.rad2deg(q).tolist(),
                         target_mm=np.round(self.target_xy*1000, 2).tolist())
+        elif self.state == "resuming":
+            self.state = "following"
+            self.held_for_wait = False
         dt = DT if self.tick is None else float(np.clip(now-self.tick, DT, .05))
         self.tick = now
         target = np.r_[self.command_q, self.jaw_ref]
@@ -302,7 +334,7 @@ class FollowCube:
         self.target_xy = None
         self.filtered_xy = None
         self.last_raw_xy = None
-        self.unreachable_since = None
+        self.held_for_wait = False
         self.velocity[:] = 0.
         self.tick = None
         self.tracking.update(state=self.state, active=False, reason=reason)

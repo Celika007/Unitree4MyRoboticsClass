@@ -21,6 +21,16 @@ while True:
     sensor.snapshot()
 """
 
+CAPTURE_VGA_JPEG = """import sensor, time
+sensor.reset()
+sensor.set_pixformat(sensor.JPEG)
+sensor.set_framesize(sensor.VGA)
+sensor.set_quality(90)
+sensor.skip_frames(time=1500)
+while True:
+    sensor.snapshot()
+"""
+
 
 class OpenMVCamera:
     def __init__(self, port):
@@ -55,11 +65,16 @@ class OpenMVCamera:
             raise ValueError("OpenMV 版本响应错位")
         return version
 
-    def start(self, *, vga=False):
+    def start(self, *, vga=False, jpeg=False):
+        if jpeg and not vga:
+            raise ValueError("JPEG 采集用于 VGA 跟踪")
         self.command(0x06)
         time.sleep(.1)
         self.command(0x0D, 4, struct.pack("<I", 1))
-        script = (CAPTURE_SCRIPT.replace("QVGA", "VGA") if vga else CAPTURE_SCRIPT).encode()
+        if jpeg:
+            script = CAPTURE_VGA_JPEG.encode()
+        else:
+            script = (CAPTURE_SCRIPT.replace("QVGA", "VGA") if vga else CAPTURE_SCRIPT).encode()
         self.command(0x05, len(script), script)
 
     def frame(self, timeout=10):

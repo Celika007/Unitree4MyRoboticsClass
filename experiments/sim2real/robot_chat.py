@@ -366,6 +366,8 @@ def parse_args(argv=None):
     parser.add_argument("--lab-layout", type=str, help="measured layout JSON (not a camera calibration)")
     parser.add_argument("--intrinsics",type=Path,help="OpenMV VGA lens calibration for the rotated real image")
     parser.add_argument("--parcel", action="store_true", help="observe tabletop objects with VGA OpenMV")
+    parser.add_argument("--camera-rgb", action="store_true",
+                        help="use VGA RGB565 instead of JPEG for object tracking (lower frame rate)")
     parser.add_argument("--record", action="store_true", help="record real OpenMV and feedback from first input (hover-only: execution click)")
     parser.add_argument("--save-frames", action="store_true", help="save only the OpenMV image used for each submitted question")
     parser.add_argument("--self-test", action="store_true", help="Qwen J1 +2deg then return; MOVES real arm with --real")
@@ -486,7 +488,8 @@ def run_chat(args):
                                      grid_only=True,intrinsics=args.intrinsics)
                    if args.real else ParcelTracker(args.lab_layout))
     camera = threading.Thread(target=camera_loop,
-                              args=(args.port, shared, lock, done, args.rotate180, tracker), daemon=True)
+                              args=(args.port, shared, lock, done, args.rotate180, tracker,
+                                    not args.camera_rgb), daemon=True)
     manual_only = args.real and args.model == "4b" and not args.follow_yellow
     pick = None
     if manual_only and args.parcel and args.manual and not args.joint_diagnostics:
@@ -779,8 +782,8 @@ def run_chat(args):
                     command = local_command(phrase)
                     say("你", phrase)
                     if follower is not None and follower.active and command not in ("/hold", "/quit", "/status"):
-                        say("程序", "跟随黄色方块期间请用停止按钮、H/空格或 /hold 停止。")
-                        continue
+                        follower.stop("收到其他指令", hold=True)
+                        say("程序", "已停止跟随黄色方块，继续处理本条指令。")
                     if pick:
                         hint = pick.execution_hint(phrase)
                         if hint:
