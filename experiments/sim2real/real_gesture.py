@@ -4,15 +4,14 @@ A conditional sentence arms a passive watcher. Only a stable Victory gesture
 with a valid six-vertex yellow-cube target starts the follower; no instruction
 alone moves the arm until the gesture is observed.
 """
+from collections import deque
 import re
 
 import numpy as np
 
 if __package__:
-    from .follow_cube import cube_observation
     from .scene_watch import GestureSource
 else:
-    from follow_cube import cube_observation
     from scene_watch import GestureSource
 
 GESTURE_TEXT = re.compile(
@@ -24,7 +23,8 @@ NEGATIVE_TEXT = re.compile(
 CANCEL_TEXT = re.compile(r"停止|停下|取消|别|不用|不要|关闭|结束")
 MIN_FRAMES = 3
 MIN_SPAN = .25
-MIN_SCORE = .65
+MIN_SCORE = .55
+HIT_WINDOW = 1.0
 
 
 def gesture_request(text):
@@ -62,13 +62,22 @@ class RealGestureTrigger:
         self.last_stamp = -1.
         self.since = 0.
         self.frames = 0
+        self.history = deque()
         self.label = ""
         self.confidence = 0.
         self.triggered = False
 
     @property
+    def hand_detected(self):
+        return bool(getattr(self.source, "last_hand", False))
+
+    @property
     def description(self):
-        return "等待剪刀手手势 → 指向黄色方块"
+        if self.label:
+            state = f"{self.label} {self.confidence:.2f}"
+        else:
+            state = "检测到手，未识别手势" if self.hand_detected else "未检测到手"
+        return f"等待剪刀手 · {state} · 命中 {self.frames} 帧"
 
     def advance(self, scene, rgb, now):
         if now-self.started > self.timeout:
@@ -83,23 +92,20 @@ class RealGestureTrigger:
         if stamp <= self.last_stamp:
             return None
         self.last_stamp = float(stamp)
-        xy, _ = cube_observation(scene)
-        if xy is None:
-            self.frames = 0
-            return None
         label, score = self.source(rgb)
         try:
             score = float(score)
         except (TypeError, ValueError):
             score = 0.
         self.label, self.confidence = str(label), score
-        if self.label != "Victory" or not MIN_SCORE <= self.confidence <= 1.:
-            self.frames = 0
-            return None
-        if self.frames == 0:
-            self.since = float(stamp)
-        self.frames += 1
-        if self.frames >= MIN_FRAMES and stamp-self.since >= MIN_SPAN-1e-9:
+        hit = self.label == "Victory" and MIN_SCORE <= self.confidence <= 1.
+        self.history.append((float(stamp), hit))
+        while self.history and self.history[0][0] < stamp-HIT_WINDOW:
+            self.history.popleft()
+        hits = [entry for entry in self.history if entry[1]]
+        self.frames = len(hits)
+        if len(hits) >= MIN_FRAMES and hits[-1][0]-hits[0][0] >= MIN_SPAN-1e-9:
+            self.since = hits[0][0]
             self.triggered = True
             return "trigger"
         return None

@@ -21,11 +21,20 @@ class GestureSource:
         import mediapipe as mp
         self.mp = mp
         model = Path.home()/".cache/z1-models/gestures/gesture_recognizer.task"
-        self.recognizer = mp.tasks.vision.GestureRecognizer.create_from_model_path(str(model))
+        options = mp.tasks.vision.GestureRecognizerOptions(
+            base_options=mp.tasks.BaseOptions(model_asset_path=str(model)),
+            running_mode=mp.tasks.vision.RunningMode.IMAGE,
+            num_hands=1,
+            min_hand_detection_confidence=.35,
+            min_hand_presence_confidence=.35,
+            min_tracking_confidence=.35)
+        self.recognizer = mp.tasks.vision.GestureRecognizer.create_from_options(options)
+        self.last_hand = False
 
     def __call__(self, rgb):
         image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
         result = self.recognizer.recognize(image)
+        self.last_hand = bool(result.hand_landmarks)
         if not result.gestures:
             return "", 0.
         best = result.gestures[0][0]

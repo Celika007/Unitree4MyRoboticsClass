@@ -43,33 +43,34 @@ class RealGestureTests(unittest.TestCase):
                 self.assertTrue(gesture_cancel(text))
         self.assertFalse(gesture_cancel("跟着黄色方块"))
 
-    def test_requires_three_distinct_frames_and_valid_cube(self):
+    def test_requires_three_hits_within_window(self):
         source = FakeSource([("Victory", .9), ("Victory", .95), ("Closed_Fist", .99),
-                             ("Victory", .9), ("Victory", .91), ("Victory", .92),
-                             ("Victory", .93)])
+                             ("Victory", .9), ("Victory", .40), ("Victory", .92)])
         watch = RealGestureTrigger(0., timeout=10., source=source)
         rgb = np.zeros((480, 640, 3), np.uint8)
         self.assertIsNone(watch.advance(scene(stamp=1.), rgb, 1.))
         self.assertIsNone(watch.advance(scene(stamp=1.), rgb, 1.05))  # same stamp
         self.assertIsNone(watch.advance(scene(stamp=1.1), rgb, 1.1))
-        self.assertIsNone(watch.advance(scene(stamp=1.2), rgb, 1.2))  # fist resets
-        self.assertEqual(watch.frames, 0)
-        self.assertIsNone(watch.advance(scene(stamp=1.3), rgb, 1.3))
-        self.assertIsNone(watch.advance(scene(stamp=1.4), rgb, 1.4))
-        # Three frames but only 0.1 s span: still waiting.
-        self.assertIsNone(watch.advance(scene(stamp=1.45), rgb, 1.45))
-        self.assertEqual(watch.frames, 3)
-        self.assertEqual(watch.advance(scene(stamp=1.55), rgb, 1.55), "trigger")
+        self.assertIsNone(watch.advance(scene(stamp=1.2), rgb, 1.2))  # fist does not reset history
+        self.assertEqual(watch.frames, 2)
+        # Third hit within 1 s and spanning >=0.25 s triggers.
+        self.assertEqual(watch.advance(scene(stamp=1.3), rgb, 1.3), "trigger")
         self.assertTrue(watch.triggered)
         watch.close()
         self.assertTrue(source.closed)
 
-    def test_missing_cube_resets_and_timeout_is_reported(self):
+    def test_gesture_does_not_depend_on_cube_pose_but_timeout_is_reported(self):
         source = FakeSource([("Victory", .9)] * 20)
         watch = RealGestureTrigger(0., timeout=2., source=source)
         rgb = np.zeros((480, 640, 3), np.uint8)
         bad = scene(stamp=1.)
         bad["cube_view"]["corner_status"] = "waiting"
-        self.assertIsNone(watch.advance(bad, rgb, 1.))
-        self.assertEqual(watch.frames, 0)
-        self.assertEqual(watch.advance(scene(stamp=3.1), rgb, 3.1), "timeout")
+        for stamp in (1., 1.1, 1.3):
+            bad["timestamp_monotonic"] = stamp
+            result = watch.advance(bad, rgb, stamp)
+            if stamp < 1.3:
+                self.assertIsNone(result)
+            else:
+                self.assertEqual(result, "trigger")
+        watch2 = RealGestureTrigger(0., timeout=2., source=source)
+        self.assertEqual(watch2.advance(scene(stamp=3.1), rgb, 3.1), "timeout")
