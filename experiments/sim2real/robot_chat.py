@@ -751,6 +751,7 @@ def run_chat(args):
                         last_gesture_probe = now
                         record("real_gesture_probe", label=real_gesture.label,
                                confidence=round(real_gesture.confidence, 3),
+                               source=real_gesture.source_kind,
                                hits=real_gesture.frames, hand=real_gesture.hand_detected)
                     if event == "timeout":
                         cancel_gesture("等待超时")

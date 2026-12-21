@@ -15,6 +15,29 @@ DWELL = 1.
 MIN_FRAMES = 6
 
 
+def victory_landmarks(landmarks):
+    """Rotation/mirror-invariant victory check from 21 MediaPipe hand points.
+
+    Extended index/middle fingers reach farther from the wrist than their PIP
+    joints; ring/pinky stay folded. Ratios are relative to the hand itself, so
+    a sideways or tilted V in the camera image still matches.
+    """
+    try:
+        pts = np.array([[p.x, p.y, p.z] for p in landmarks], dtype=float)
+    except (AttributeError, TypeError, ValueError):
+        return False
+    if pts.shape != (21, 3) or not np.isfinite(pts).all():
+        return False
+    wrist = pts[0]
+    def reach(tip, pip):
+        return float(np.linalg.norm(pts[tip]-wrist) /
+                     max(1e-6, np.linalg.norm(pts[pip]-wrist)))
+    extended = (reach(8, 6), reach(12, 10))
+    folded = (reach(16, 14), reach(20, 18))
+    return (min(extended) >= 1.12 and max(folded) <= .85
+            and min(extended)-max(folded) >= .30)
+
+
 class GestureSource:
     """Lazy CPU recognizer. No image leaves this process."""
     def __init__(self):
@@ -30,15 +53,27 @@ class GestureSource:
             min_tracking_confidence=.35)
         self.recognizer = mp.tasks.vision.GestureRecognizer.create_from_options(options)
         self.last_hand = False
+        self.last_source = ""
 
     def __call__(self, rgb):
         image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
         result = self.recognizer.recognize(image)
         self.last_hand = bool(result.hand_landmarks)
-        if not result.gestures:
+        self.last_source = ""
+        if not self.last_hand:
             return "", 0.
-        best = result.gestures[0][0]
-        return best.category_name, best.score
+        label, score = "", 0.
+        if result.gestures:
+            best = result.gestures[0][0]
+            label, score = best.category_name, best.score
+        if label == "Victory" and .55 <= score <= 1.:
+            self.last_source = "model"
+            return label, score
+        if victory_landmarks(result.hand_landmarks[0]):
+            self.last_source = "landmarks"
+            return "Victory", .8
+        self.last_source = "model" if label else ""
+        return label, score
 
     def close(self):
         self.recognizer.close()

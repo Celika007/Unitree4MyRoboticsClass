@@ -4,6 +4,7 @@ import unittest
 import numpy as np
 
 from real_gesture import RealGestureTrigger, gesture_cancel, gesture_request
+from scene_watch import victory_landmarks
 
 
 def scene(x=.372, y=-.136, stamp=1.):
@@ -27,7 +28,36 @@ class FakeSource:
         self.closed = True
 
 
+class Point:
+    def __init__(self, x, y, z=0.):
+        self.x, self.y, self.z = x, y, z
+
+
+def hand_points(ring_extended=False):
+    pts = [Point(0., 0.) for _ in range(21)]
+    pts[6] = Point(0.10, 0.20); pts[8] = Point(0.15, 0.40)
+    pts[10] = Point(0.20, 0.20); pts[12] = Point(0.25, 0.40)
+    pts[14] = Point(0.10, 0.10); pts[16] = Point(0.08, 0.08)
+    pts[18] = Point(0.05, 0.05); pts[20] = Point(0.04, 0.04)
+    if ring_extended:
+        pts[14] = Point(0.10, 0.20); pts[16] = Point(0.12, 0.40)
+    return pts
+
+
 class RealGestureTests(unittest.TestCase):
+    def test_landmark_victory_is_rotation_invariant(self):
+        self.assertTrue(victory_landmarks(hand_points()))
+        for turn in (1, -1):
+            rotated = hand_points()
+            for p in rotated:
+                x, y = p.x, p.y
+                p.x, p.y = (-y if turn == 1 else y), (x if turn == 1 else -x)
+            self.assertTrue(victory_landmarks(rotated))
+        mirrored = hand_points()
+        for p in mirrored:
+            p.x = -p.x
+        self.assertTrue(victory_landmarks(mirrored))
+        self.assertFalse(victory_landmarks(hand_points(ring_extended=True)))
     def test_conditional_pointing_request_and_cancel(self):
         for text in ("如果我出剪刀手就指向黄色方块", "看到我比耶就对准黄色小方块",
                      "看见我比V就把夹爪悬停在黄色方块上方", "剪刀手后跟随黄色方块"):

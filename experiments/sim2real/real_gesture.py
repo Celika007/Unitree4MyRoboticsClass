@@ -65,6 +65,7 @@ class RealGestureTrigger:
         self.history = deque()
         self.label = ""
         self.confidence = 0.
+        self.source_kind = ""
         self.triggered = False
 
     @property
@@ -74,7 +75,8 @@ class RealGestureTrigger:
     @property
     def description(self):
         if self.label:
-            state = f"{self.label} {self.confidence:.2f}"
+            suffix = " (landmark)" if self.source_kind == "landmarks" else ""
+            state = f"{self.label} {self.confidence:.2f}{suffix}"
         else:
             state = "检测到手，未识别手势" if self.hand_detected else "未检测到手"
         return f"等待剪刀手 · {state} · 命中 {self.frames} 帧"
@@ -98,6 +100,7 @@ class RealGestureTrigger:
         except (TypeError, ValueError):
             score = 0.
         self.label, self.confidence = str(label), score
+        self.source_kind = str(getattr(self.source, "last_source", ""))
         hit = self.label == "Victory" and MIN_SCORE <= self.confidence <= 1.
         self.history.append((float(stamp), hit))
         while self.history and self.history[0][0] < stamp-HIT_WINDOW:
