@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from follow_cube import FollowCube, cube_observation
+from follow_cube import FollowCube, cube_observation, follow_intent
 from link import JOINTCTRL
 from twin.grasp_path import bounds
 from twin.payload import tcp_from_encoders
@@ -123,6 +123,20 @@ class FollowCubeTests(unittest.TestCase):
         self.assertTrue(link.held)
         self.assertIn("观测中断", follower.message)
         self.assertEqual(follower.state, "holding")
+
+    def test_natural_language_follow_intent(self):
+        for text in ("开始跟随黄色方块", "跟着黄色方块", "帮我实时跟踪黄色小方块",
+                     "跟随移动的黄色方块", "跟着黄块走", "follow the yellow cube",
+                     "track yellow block", "/follow"):
+            with self.subTest(text=text):
+                self.assertEqual(follow_intent(text), "start")
+        for text in ("停止跟随", "别跟了", "取消跟随", "不用跟着黄色方块了", "stop following"):
+            with self.subTest(text=text):
+                self.assertEqual(follow_intent(text), "stop")
+        for text in ("黄色方块在哪", "可以跟随黄色方块吗？", "把黄色方块拿起来",
+                     "跟随快递盒", "不要动黄色方块", "停止"):
+            with self.subTest(text=text):
+                self.assertIsNone(follow_intent(text))
 
     def test_start_rejects_missing_cube_and_rate_is_bounded(self):
         q0 = np.zeros(7)

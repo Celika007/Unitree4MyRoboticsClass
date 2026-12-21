@@ -7,6 +7,7 @@ Link.retarget() with the existing 250 Hz rate limiter. It does not open
 sockets or devices by itself; all commands go through the existing Link.
 """
 from time import perf_counter
+import re
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -28,6 +29,34 @@ WORKSPACE_Y = (-.35, .35)
 DEFAULT_RATE_DEG = 20.
 DEFAULT_LOSS_TIMEOUT = .8
 UNREACHABLE_TIMEOUT = 1.
+
+_FOLLOW_VERB = re.compile(r"跟随|跟踪|跟着|跟住|追上|追着|盯住|follow|track", re.I)
+_YELLOW = re.compile(r"黄色|黄块|黄小|小黄|yellow", re.I)
+_FOLLOW_STOP = re.compile(
+    r"(?:停止|停下|停住|结束|取消|关闭|别|不要|不用|不需)\s*(?:再)?\s*"
+    r"(?:跟随|跟踪|跟着|跟住|跟了|跟着它|跟|追)|"
+    r"\b(?:stop|quit)\s+(?:following|tracking|follow|track)\b", re.I)
+_FOLLOW_NEGATIVE = re.compile(
+    r"[?？]|吗\s*[。！!]?$|能否|是否|怎么|如何|为什么|不要|别|不用|禁止|停止|取消|结束", re.I)
+_FOLLOW_BARE = re.compile(r"^(?:请|帮我|可以)?\s*(?:开始|启动)?\s*(?:跟随|跟踪)\s*$", re.I)
+
+
+def follow_intent(text):
+    """Small start/stop intent parser for the follow mode; returns start/stop/None."""
+    if not isinstance(text, str):
+        return None
+    value = text.strip()
+    if not value:
+        return None
+    if value == "/follow":
+        return "start"
+    if _FOLLOW_STOP.search(value):
+        return "stop"
+    if _FOLLOW_NEGATIVE.search(value):
+        return None
+    if _FOLLOW_VERB.search(value) and (_YELLOW.search(value) or _FOLLOW_BARE.fullmatch(value)):
+        return "start"
+    return None
 
 
 def cube_observation(scene):

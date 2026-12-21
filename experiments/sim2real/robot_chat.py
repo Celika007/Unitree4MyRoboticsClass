@@ -496,20 +496,22 @@ def run_chat(args):
             from real_pick import RealPick,collision_notice,hover_frame,hover_start_text
         pick = RealPick(bridge.link,record,hover_only=args.hover_only)
     follower = None
-    if args.follow_yellow:
+    follow_intent = None
+    if (args.real and args.manual and args.parcel and not args.joint_diagnostics
+            and not args.hover_only):
         import cv2
         cv2.setNumThreads(1)
         if __package__:
-            from .follow_cube import FollowCube
+            from .follow_cube import FollowCube, follow_intent
         else:
-            from follow_cube import FollowCube
+            from follow_cube import FollowCube, follow_intent
         follower = FollowCube(bridge.link, record, rate_deg=args.follow_rate)
     ui = ChatWindow(commands, args.real, not args.manual, args.joint_diagnostics,
                     manual_only=manual_only,hover_only=args.hover_only,
                     follow_yellow=args.follow_yellow)
     video = None
     record_hover = args.hover_only and args.record
-    record_follow = args.follow_yellow and args.record
+    record_follow = args.record and follower is not None
     finishing = []
     instruction, caption = "等待输入", ""
 
@@ -622,11 +624,11 @@ def run_chat(args):
             say("程序","Qwen 选择黄块，路径 MPC 用实测角度在线调整推进速度，Z1 跟随关节参考。")
             say("程序","点击「生成高位路径」或输入「高位对准黄色方块」。仅点击执行按钮才上力，保持开度，到位停住。")
         say("程序",collision_notice())
-    if follower:
+    if args.follow_yellow and follower:
         say("程序","连续跟随：用固定孔阵+黄块六点 PnP 估计基座系位置，末端保持在基座面上方 120 mm 跟随黄色方块。")
-        say("程序","点「开始跟随黄块」或输入「开始跟随黄色方块」上力；点红色停止键、H/空格或 /hold 请求保持。夹爪开度保持不变。")
+        say("程序","输入自然语言（如「跟着黄色方块」「开始跟随黄色方块」）或用按钮启动；停止键、H/空格、/hold 或「停止跟随」请求保持。夹爪开度保持不变。")
         say("程序",collision_notice())
-    if not pick and not follower and not args.joint_diagnostics:
+    elif not pick and not args.joint_diagnostics:
         if args.real:
             say("程序", "可执行夹爪开度和基座系末端位移。视觉对准、抓取和晃动仅显示目标与可达性，不下发动作。")
         else:
@@ -737,24 +739,39 @@ def run_chat(args):
                     if args.real and phrase == "/video":
                         toggle_video()
                         continue
-                    if follower is not None and isinstance(phrase, str) and phrase in (
-                            "/follow", "开始跟随黄色方块", "开始跟随黄块", "跟随黄色方块"):
-                        if follower.active:
-                            say("程序", "已经在跟随黄色方块。")
+                    if follower is not None and isinstance(phrase, str):
+                        exact = phrase in ("/follow", "开始跟随黄色方块", "开始跟随黄块", "跟随黄色方块")
+                        intent = follow_intent(phrase)
+                        if exact:
+                            intent = "start"
+                        if intent == "stop":
+                            say("你", phrase)
+                            if follower.active:
+                                follower.stop("自然语言停止", hold=True)
+                                say("程序", follower.message)
+                            else:
+                                motion.hold()
+                                say("程序", "当前未在跟随。"+motion.last_result)
                             continue
-                        if bridge.measured is None or camera_age > .5 or world is None:
-                            say("程序", "等待有效的七轴反馈和 OpenMV 黄色方块六点定位。")
+                        if intent == "start":
+                            if follower.active:
+                                say("程序", "已经在跟随黄色方块。")
+                                continue
+                            if bridge.measured is None or camera_age > .5 or world is None:
+                                say("程序", "等待有效的七轴反馈和 OpenMV 黄色方块六点定位。")
+                                continue
+                            try:
+                                say("你", phrase)
+                                if pick:
+                                    pick.cancel()
+                                message = follower.start(bridge.measured, world, time.monotonic())
+                                if record_follow and video is None:
+                                    toggle_video()
+                                record("follow_requested", question=phrase, **follower.tracking)
+                                say("下层", message)
+                            except (ValueError, KeyError, TypeError, RuntimeError, OSError) as exc:
+                                say("程序", "未开始跟随。"+str(exc))
                             continue
-                        try:
-                            say("你", "开始跟随黄色方块")
-                            message = follower.start(bridge.measured, world, time.monotonic())
-                            if record_follow and video is None:
-                                toggle_video()
-                            record("follow_requested", **follower.tracking)
-                            say("下层", message)
-                        except (ValueError, KeyError, TypeError, RuntimeError, OSError) as exc:
-                            say("程序", "未开始跟随。"+str(exc))
-                        continue
                     command = local_command(phrase)
                     say("你", phrase)
                     if follower is not None and follower.active and command not in ("/hold", "/quit", "/status"):
